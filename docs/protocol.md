@@ -8,9 +8,9 @@ Client cần phân biệt dòng nào là Response và dòng nào là ServerEvent
 - Tiền: string ("1234.50"). Thời gian: ISO-8601 UTC ("2026-01-01T20:00:00Z").
 - Giờ do SERVER quyết định, client không gửi thời gian đặt giá.
 
-| Lệnh | Vai trò | Payload | Payload trả về |
-|------|---------|---------|----------------|
-| LOGIN | - | LoginRequest | LoginResponse |
-| PLACE_BID | BIDDER | PlaceBidRequest | BidDto |
+| Lệnh      | Vai trò   | Payload          | Payload trả về                   |
+|-----------|-----------|------------------|----------------------------------|
+| LOGIN     | -         | LoginRequest     | LoginResponse                    |
+| PLACE_BID | BIDDER    | PlaceBidRequest  | BidDto                           |
 | SUBSCRIBE | mọi người | SubscribeRequest | AuctionDto (+ sau đó nhận event) |
 ...(điền đủ cho mọi MessageType)

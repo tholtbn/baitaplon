@@ -7,13 +7,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Optional;
+import java.util.PriorityQueue;
 
-/**
- * Giải quyết các auto-bid sau một bid mới. Lặp: người đăng ký sớm nhất (chưa dẫn đầu, còn đủ
- * maxBid) đặt giá {@code giá hiện tại + increment}, cho tới khi không ai còn bid được nữa.
- * Không bao giờ vượt maxBid. Tầng application phải gọi hàm này trong cùng khóa của phiên.
- */
 public final class AutoBidResolver {
 
     private static final int MAX_STEPS = 1000;
@@ -25,32 +20,50 @@ public final class AutoBidResolver {
 
     private AutoBidResolver() {}
 
-    /** Trả về các bid tự động đã được đặt, theo thứ tự. */
     public static List<BidTransaction> resolve(
             Auction auction, Collection<AutoBid> autoBids, Instant now) {
         Guard.requireNonNull(auction, "auction");
         Guard.requireNonNull(autoBids, "autoBids");
         Guard.requireNonNull(now, "now");
-        List<AutoBid> byPriority = autoBids.stream().sorted(PRIORITY).toList();
+
+        PriorityQueue<AutoBid> queue = new PriorityQueue<>(PRIORITY);
+        for (AutoBid autoBid : autoBids) {
+            if (!autoBid.bidderId().equals(auction.getSellerId())) {
+                queue.add(autoBid);
+            }
+        }
+
         List<BidTransaction> placed = new ArrayList<>();
         for (int step = 0; step < MAX_STEPS; step++) {
-            Optional<AutoBid> next = nextBidder(auction, byPriority);
-            if (next.isEmpty()) {
+            AutoBid next = pollNextBidder(auction, queue);
+            if (next == null) {
                 break;
             }
-            AutoBid bid = next.get();
-            placed.add(auction.placeBid(bid.bidderId(), nextAmount(auction, bid), now));
+            placed.add(auction.placeBid(next.bidderId(), nextAmount(auction, next), now));
+            queue.add(next); // vẫn tham gia các vòng sau nếu bị vượt giá
         }
         return placed;
     }
 
-    private static Optional<AutoBid> nextBidder(Auction auction, List<AutoBid> byPriority) {
+    /** Lấy người bid kế tiếp theo độ ưu tiên, hoặc null nếu không còn ai. */
+    private static AutoBid pollNextBidder(Auction auction, PriorityQueue<AutoBid> queue) {
         String leader = auction.getLeaderId().orElse(null);
-        return byPriority.stream()
-                .filter(a -> !a.bidderId().equals(leader))
-                .filter(a -> !a.bidderId().equals(auction.getSellerId()))
-                .filter(a -> a.canAfford(nextAmount(auction, a)))
-                .findFirst();
+        List<AutoBid> skippedLeader = new ArrayList<>();
+        AutoBid chosen = null;
+
+        while (!queue.isEmpty()) {
+            AutoBid candidate = queue.poll();
+            if (candidate.bidderId().equals(leader)) {
+                skippedLeader.add(candidate);
+            } else if (candidate.canAfford(nextAmount(auction, candidate))) {
+                chosen = candidate;
+                break;
+            }
+            // Không đủ tiền: loại vĩnh viễn vì giá chỉ tăng.
+        }
+
+        queue.addAll(skippedLeader);
+        return chosen;
     }
 
     private static BigDecimal nextAmount(Auction auction, AutoBid bid) {
