@@ -44,7 +44,7 @@ public class UserService {
     private User findUser(String userId) {
         return userRepository.findById(userId)
                 .orElseThrow(() ->
-                        new NotFoundException("User", userId));
+                        new NotFoundException("User not found: " + userId));
     }
 
     private void checkAdmin(User user) {

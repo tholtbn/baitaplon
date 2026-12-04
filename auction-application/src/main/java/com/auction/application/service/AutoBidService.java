@@ -54,7 +54,7 @@ public class AutoBidService {
         try {
             Auction auction = auctionRepository.findById(auctionId)
                     .orElseThrow(() ->
-                            new NotFoundException("Auction", auctionId));
+                            new NotFoundException("Auction not found: " + auctionId));
 
             AutoBid autoBid = new AutoBid(
                     bidder.getId(),
@@ -96,7 +96,7 @@ public class AutoBidService {
         try {
             Auction auction = auctionRepository.findById(auctionId)
                     .orElseThrow(() ->
-                            new NotFoundException("Auction", auctionId));
+                            new NotFoundException("Auction not found: " + auctionId));
 
             List<AutoBid> autoBids =
                     autoBidRepository.findByAuctionId(auctionId);
