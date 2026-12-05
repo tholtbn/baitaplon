@@ -4,10 +4,8 @@ import com.auction.application.concurrency.AuctionLockRegistry;
 import com.auction.application.event.AuctionFinishedEvent;
 import com.auction.application.port.AuctionRepository;
 import com.auction.application.port.EventPublisher;
+import com.auction.contract.vocab.AuctionStatus;
 import com.auction.domain.model.auction.Auction;
-import com.auction.domain.model.auction.AuctionStatus;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -15,6 +13,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class AuctionLifecycleScheduler implements AutoCloseable {
 
