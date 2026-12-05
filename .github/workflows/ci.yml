@@ -19,4 +19,15 @@ jobs:
           cache: maven
 
       - name: Build and test
-        run: mvn -B clean verify
+        run: |
+          for attempt in 1 2 3; do
+            echo "=== Attempt $attempt ==="
+            if mvn -B -Dmaven.wagon.http.retryHandler.count=5 clean verify; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Build failed, retrying in 30s..."
+              sleep 30
+            fi
+          done
+          exit 1
