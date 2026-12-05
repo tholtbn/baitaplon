@@ -12,5 +12,9 @@ public final class AuctionLockRegistry {
         return locks.computeIfAbsent(auctionId, ignored -> new ReentrantLock());
     }
 
+    public ReentrantLock getLock(String auctionId) {
+        return lockFor(auctionId);
+    }
+
     public int lockCount() { return locks.size(); }
 }
