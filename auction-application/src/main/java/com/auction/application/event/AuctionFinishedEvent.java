@@ -1,5 +1,3 @@
-ctionFinishedEvent
- · JAVA
 package com.auction.application.event;
  
 import java.math.BigDecimal;
