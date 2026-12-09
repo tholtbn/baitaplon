@@ -1,55 +1,45 @@
 package com.auction.application.service;
 
 import com.auction.application.exception.NotFoundException;
-import com.auction.application.exception.UnauthorizedException;
+import com.auction.application.port.BlockListRepository;
 import com.auction.application.port.UserRepository;
 import com.auction.domain.model.user.User;
 
 import java.util.List;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 public class UserService {
 
     private final UserRepository userRepository;
+    private final BlockListRepository blockList;
 
-    private final Set<String> blockedUsers =
-            ConcurrentHashMap.newKeySet();
-
-    public UserService(UserRepository userRepository) {
+    public UserService(UserRepository userRepository, BlockListRepository blockList) {
         this.userRepository = userRepository;
+        this.blockList = blockList;
     }
 
     public List<User> listUsers(User admin) {
-        checkAdmin(admin);
+        Permissions.requireAdmin(admin);
         return userRepository.findAll();
     }
 
     public void blockUser(User admin, String userId) {
-        checkAdmin(admin);
+        Permissions.requireAdmin(admin);
         findUser(userId);
-        blockedUsers.add(userId);
+        blockList.block(userId);
     }
 
     public void unblockUser(User admin, String userId) {
-        checkAdmin(admin);
+        Permissions.requireAdmin(admin);
         findUser(userId);
-        blockedUsers.remove(userId);
+        blockList.unblock(userId);
     }
 
     public boolean isBlocked(String userId) {
-        return blockedUsers.contains(userId);
+        return blockList.isBlocked(userId);
     }
 
     private User findUser(String userId) {
         return userRepository.findById(userId)
-                .orElseThrow(() ->
-                        new NotFoundException("User not found: " + userId));
-    }
-
-    private void checkAdmin(User user) {
-        if (user == null || !"ADMIN".equals(user.getRole().name())) {
-            throw new UnauthorizedException("Admin permission required");
-        }
+                .orElseThrow(() -> new NotFoundException("User", userId));
     }
 }
