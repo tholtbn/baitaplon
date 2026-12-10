@@ -1,3 +1,4 @@
+
 package com.auction.application.scheduler;
 
 import com.auction.application.concurrency.AuctionLockRegistry;
@@ -22,14 +23,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public class AuctionLifecycleScheduler implements AutoCloseable {
 
-    private static final Logger log = LoggerFactory.getLogger(AuctionLifecycleScheduler.class);
+    private static final Logger log =
+            LoggerFactory.getLogger(AuctionLifecycleScheduler.class);
 
     private final AuctionRepository auctionRepository;
     private final AuctionLockRegistry lockRegistry;
     private final EventPublisher eventPublisher;
     private final Clock clock;
 
-    private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor();
+    private final ScheduledExecutorService executor =
+            Executors.newSingleThreadScheduledExecutor();
     private final AtomicBoolean started = new AtomicBoolean(false);
 
     public AuctionLifecycleScheduler(
@@ -45,7 +48,8 @@ public class AuctionLifecycleScheduler implements AutoCloseable {
 
     public void start() {
         if (started.compareAndSet(false, true)) {
-            executor.scheduleAtFixedRate(this::processAuctions, 0, 1, TimeUnit.SECONDS);
+            executor.scheduleAtFixedRate(
+                    this::processAuctions, 0, 1, TimeUnit.SECONDS);
         }
     }
 
@@ -93,10 +97,10 @@ public class AuctionLifecycleScheduler implements AutoCloseable {
                     && !now.isBefore(auction.getEndTime())) {
                 auction.finish(now);
                 auctionRepository.save(auction);
+
+                // Constructor nhận (String, Instant).
                 events.add(new AuctionFinishedEvent(
                         auction.getId(),
-                        auction.getWinnerId().orElse(null),
-                        auction.getCurrentPrice(),
                         clock.instant()));
             }
         } finally {
