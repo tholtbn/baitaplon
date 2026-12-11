@@ -5,18 +5,18 @@ hành vi; khi có mâu thuẫn, sửa cả hai nơi trong cùng một commit.
 
 ## 1. Truyền tải
 
-| Mục | Quy ước |
-|---|---|
-| Kênh | TCP socket, cổng mặc định `8080` (`Protocol.DEFAULT_PORT`) |
-| Khung | Mỗi message là **một dòng** JSON UTF-8 kết thúc bằng `\n` (NDJSON) |
-| Kích thước | Tối đa 64 KB/dòng (`Protocol.MAX_LINE_CHARS`); vượt quá thì server trả `BAD_REQUEST` rồi đóng kết nối |
-| Thư viện JSON | Chỉ dùng `Json.mapper()` (Jackson) ở cả hai phía, không nối chuỗi JSON thủ công |
-| Mã hóa/giải mã | Chỉ dùng `MessageCodec` |
-| Tiền | **Chuỗi** thập phân, vd `"1234.50"` (tránh sai số số thực, dùng `BigDecimal`) |
-| Thời gian | ISO-8601 UTC, vd `"2026-01-01T20:00:00Z"` |
-| Giờ chuẩn | **Server** quyết định mọi mốc thời gian. Client không gửi thời gian đặt giá |
-| Trường null | Bị bỏ khỏi JSON; trường lạ bị bỏ qua (cho phép thêm trường mà không vỡ client cũ) |
-| Treo kết nối | Client gửi `PING` mỗi ~20 giây; server đóng kết nối nếu im lặng quá 60 giây |
+| Mục            | Quy ước                                                                                               |
+|----------------|-------------------------------------------------------------------------------------------------------|
+| Kênh           | TCP socket, cổng mặc định `8080` (`Protocol.DEFAULT_PORT`)                                            |
+| Khung          | Mỗi message là **một dòng** JSON UTF-8 kết thúc bằng `\n` (NDJSON)                                    |
+| Kích thước     | Tối đa 64 KB/dòng (`Protocol.MAX_LINE_CHARS`); vượt quá thì server trả `BAD_REQUEST` rồi đóng kết nối |
+| Thư viện JSON  | Chỉ dùng `Json.mapper()` (Jackson) ở cả hai phía, không nối chuỗi JSON thủ công                       |
+| Mã hóa/giải mã | Chỉ dùng `MessageCodec`                                                                               |
+| Tiền           | **Chuỗi** thập phân, vd `"1234.50"` (tránh sai số số thực, dùng `BigDecimal`)                         |
+| Thời gian      | ISO-8601 UTC, vd `"2026-01-01T20:00:00Z"`                                                             |
+| Giờ chuẩn      | **Server** quyết định mọi mốc thời gian. Client không gửi thời gian đặt giá                           |
+| Trường null    | Bị bỏ khỏi JSON; trường lạ bị bỏ qua (cho phép thêm trường mà không vỡ client cũ)                     |
+| Treo kết nối   | Client gửi `PING` mỗi ~20 giây; server đóng kết nối nếu im lặng quá 60 giây                           |
 
 ## 2. Ba loại dòng
 
@@ -56,28 +56,28 @@ nhận được Response `BAD_REQUEST` đúng `requestId` của mình. Nếu c�
 
 "Đăng nhập" = cần `token`. Kiểu lấy từ các package `request`, `response`, `dto` của `auction-contract`.
 
-| Lệnh | Ai được gọi | Payload gửi | Payload trả về | Ghi chú |
-|---|---|---|---|---|
-| `REGISTER` | Công khai | `RegisterRequest` | `UserDto` | Trùng username → `CONFLICT` |
-| `LOGIN` | Công khai | `LoginRequest` | `LoginResponse` | Sai tài khoản/mật khẩu → `UNAUTHENTICATED` |
-| `LOGOUT` | Đăng nhập | – | – | Hủy token, hủy mọi subscription của kết nối |
-| `PING` | Công khai | – | `PongResponse` | Giữ kết nối; có giờ server |
-| `LIST_AUCTIONS` | Đăng nhập | `ListAuctionsRequest` (tùy chọn) | `AuctionListResponse` | Lọc theo `status`, `mine` |
-| `GET_AUCTION` | Đăng nhập | `AuctionIdRequest` | `AuctionDto` | |
-| `GET_BID_HISTORY` | Đăng nhập | `AuctionIdRequest` | `BidHistoryResponse` | Tăng dần theo thời gian, dùng cho line chart |
-| `PLACE_BID` | BIDDER | `PlaceBidRequest` | `BidDto` | Xem mục 6 |
-| `SET_AUTO_BID` | BIDDER | `SetAutoBidRequest` | `AutoBidDto` | Có thể sinh thêm `BID_PLACED` ngay lập tức |
-| `REMOVE_AUTO_BID` | BIDDER | `AuctionIdRequest` | – | |
-| `SUBSCRIBE` | Đăng nhập | `SubscribeRequest` | `AuctionDto` (ảnh chụp hiện tại) | Sau đó nhận event của phiên này |
-| `UNSUBSCRIBE` | Đăng nhập | `SubscribeRequest` | – | Idempotent |
-| `LIST_MY_ITEMS` | SELLER | – | `ItemListResponse` | |
-| `CREATE_ITEM` | SELLER | `ItemRequest` (`itemId` = null) | `ItemDto` | `attributes` phụ thuộc `type` (mục 8) |
-| `UPDATE_ITEM` | SELLER sở hữu | `ItemRequest` (có `itemId`) | `ItemDto` | Item đang trong phiên OPEN/RUNNING → `INVALID_STATE` |
-| `DELETE_ITEM` | SELLER sở hữu | `ItemIdRequest` | – | Như trên |
-| `CREATE_AUCTION` | SELLER sở hữu item | `CreateAuctionRequest` | `AuctionDto` | Giá khởi điểm lấy từ item. Hai trường sniping cùng null = tắt anti-sniping |
-| `CANCEL_AUCTION` | SELLER sở hữu hoặc ADMIN | `AuctionIdRequest` | `AuctionDto` | Phiên PAID/CANCELED → `INVALID_STATE` |
-| `PAY_AUCTION` | Người thắng cuộc | `AuctionIdRequest` | `AuctionDto` (`PAID`) | Chỉ khi `FINISHED` và có người thắng |
-| `LIST_USERS` | ADMIN | – | `UserListResponse` | |
+| Lệnh              | Ai được gọi                 | Payload gửi                      | Payload trả về                   | Ghi chú                                                                                                                                                                                                                                              |
+|-------------------|-----------------------------|----------------------------------|----------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `REGISTER`        | Công khai                   | `RegisterRequest`                | `UserDto`                        | Trùng username → `CONFLICT`                                                                                                                                                                                                                          |
+| `LOGIN`           | Công khai                   | `LoginRequest`                   | `LoginResponse`                  | Sai tài khoản/mật khẩu → `UNAUTHENTICATED`                                                                                                                                                                                                           |
+| `LOGOUT`          | Đăng nhập                   | –                                | –                                | Hủy token, hủy mọi subscription của kết nối                                                                                                                                                                                                          |
+| `PING`            | Công khai                   | –                                | `PongResponse`                   | Giữ kết nối; có giờ server                                                                                                                                                                                                                           |
+| `LIST_AUCTIONS`   | Đăng nhập                   | `ListAuctionsRequest` (tùy chọn) | `AuctionListResponse`            | Lọc theo `status`, `mine`                                                                                                                                                                                                                            |
+| `GET_AUCTION`     | Đăng nhập                   | `AuctionIdRequest`               | `AuctionDto`                     |                                                                                                                                                                                                                                                      |
+| `GET_BID_HISTORY` | Đăng nhập                   | `AuctionIdRequest`               | `BidHistoryResponse`             | Tăng dần theo thời gian, dùng cho line chart                                                                                                                                                                                                         |
+| `PLACE_BID`       | BIDDER                      | `PlaceBidRequest`                | `BidDto`                         | Xem mục 6                                                                                                                                                                                                                                            |
+| `SET_AUTO_BID`    | BIDDER                      | `SetAutoBidRequest`              | `AutoBidDto`                     | Có thể sinh thêm `BID_PLACED` ngay lập tức                                                                                                                                                                                                           |
+| `REMOVE_AUTO_BID` | BIDDER                      | `AuctionIdRequest`               | –                                |                                                                                                                                                                                                                                                      |
+| `SUBSCRIBE`       | Đăng nhập                   | `SubscribeRequest`               | `AuctionDto` (ảnh chụp hiện tại) | Sau đó nhận event của phiên này                                                                                                                                                                                                                      |
+| `UNSUBSCRIBE`     | Đăng nhập                   | `SubscribeRequest`               | –                                | Idempotent                                                                                                                                                                                                                                           |
+| `LIST_MY_ITEMS`   | SELLER                      | –                                | `ItemListResponse`               |                                                                                                                                                                                                                                                      |
+| `CREATE_ITEM`     | SELLER                      | `ItemRequest` (`itemId` = null)  | `ItemDto`                        | `attributes` phụ thuộc `type` (mục 8)                                                                                                                                                                                                                |
+| `UPDATE_ITEM`     | SELLER sở hữu               | `ItemRequest` (có `itemId`)      | `ItemDto`                        | Item đang trong phiên OPEN/RUNNING → `CONFLICT`                                                                                                                                                                                                      |
+| `DELETE_ITEM`     | SELLER sở hữu               | `ItemIdRequest`                  | –                                | Item đã gắn với bất kỳ phiên nào (kể cả đã kết thúc) → `CONFLICT`                                                                                                                                                                                    |
+| `CREATE_AUCTION`  | SELLER sở hữu item          | `CreateAuctionRequest`           | `AuctionDto`                     | Giá khởi điểm lấy từ item. Hai trường sniping cùng null = tắt anti-sniping. `endTime` đã qua → `VALIDATION`. Item đang có phiên OPEN/RUNNING hoặc phiên đã có người thắng → `CONFLICT` (phiên bị hủy, hoặc kết thúc không ai bid, thì đăng lại được) |
+| `CANCEL_AUCTION`  | SELLER sở hữu hoặc ADMIN    | `AuctionIdRequest`               | `AuctionDto`                     | Phiên PAID/CANCELED → `INVALID_STATE`. SELLER chỉ hủy được khi chưa có bid (có bid → `INVALID_STATE`); ADMIN hủy được cả phiên đã có bid                                                                                                             |
+| `PAY_AUCTION`     | Người thắng cuộc hoặc ADMIN | `AuctionIdRequest`               | `AuctionDto` (`PAID`)            | Chỉ khi `FINISHED` và có người thắng                                                                                                                                                                                                                 |
+| `LIST_USERS`      | ADMIN                       | –                                | `UserListResponse`               |                                                                                                                                                                                                                                                      |
 
 Payload là object JSON; lệnh không có payload thì bỏ trường `payload` hoặc để `null`.
 
@@ -85,13 +85,13 @@ Payload là object JSON; lệnh không có payload thì bỏ trường `payload`
 
 Chỉ gửi tới kết nối **đã `SUBSCRIBE`** phiên đó. Mọi payload có `auctionId` và `occurredAt` (giờ server).
 
-| `eventType` | Payload | Khi nào |
-|---|---|---|
-| `AUCTION_STARTED` | `AuctionLifecyclePayload` | OPEN → RUNNING |
-| `BID_PLACED` | `BidPlacedPayload` | Mỗi bid hợp lệ, **kể cả bid do auto-bid sinh ra** (mỗi bid một event) |
-| `AUCTION_EXTENDED` | `AuctionExtendedPayload` | Anti-sniping kéo dài phiên |
-| `AUCTION_FINISHED` | `AuctionFinishedPayload` | RUNNING → FINISHED; `winnerId` null nếu không có bid |
-| `AUCTION_CANCELED` | `AuctionLifecyclePayload` | Phiên bị hủy |
+| `eventType`        | Payload                   | Khi nào                                                                                                                                                                                                                                                                                                                |
+|--------------------|---------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `AUCTION_STARTED`  | `AuctionLifecyclePayload` | OPEN → RUNNING                                                                                                                                                                                                                                                                                                         |
+| `BID_PLACED`       | `BidPlacedPayload`        | Mỗi bid hợp lệ, **kể cả bid do auto-bid sinh ra** (mỗi bid một event). Một lần resolve auto-bid ghi tối đa 50 bid từng bước; nếu cuộc đấu vẫn chưa xong thì phần còn lại gộp thành **một** bid cuối của người thắng (giá cuối vẫn đúng như đặt từng bước). Nên giá giữa hai event liên tiếp có thể nhảy nhiều bước giá |
+| `AUCTION_EXTENDED` | `AuctionExtendedPayload`  | Anti-sniping kéo dài phiên                                                                                                                                                                                                                                                                                             |
+| `AUCTION_FINISHED` | `AuctionFinishedPayload`  | RUNNING → FINISHED; `winnerId` null nếu không có bid                                                                                                                                                                                                                                                                   |
+| `AUCTION_CANCELED` | `AuctionLifecyclePayload` | Phiên bị hủy                                                                                                                                                                                                                                                                                                           |
 
 `BID_PLACED.endTime` là giờ kết thúc **sau** bid đó (đã gồm anti-sniping), nên client cập nhật đồng hồ
 đếm ngược từ chính event này. Khi anti-sniping kích hoạt, server phát `BID_PLACED` rồi `AUCTION_EXTENDED`.
@@ -100,18 +100,18 @@ Chỉ gửi tới kết nối **đã `SUBSCRIBE`** phiên đó. Mọi payload c�
 
 `PLACE_BID` trả `BidDto` khi bid được ghi nhận. Mọi bid bị từ chối trả Response `success=false`:
 
-| `error` | Ý nghĩa | Nguồn trong code |
-|---|---|---|
-| `BAD_REQUEST` | JSON hỏng, thiếu trường, type lạ, dòng quá dài | `ProtocolException` |
-| `VALIDATION` | Dữ liệu sai (giá âm, `endTime` trước `startTime`...) | `ValidationException` |
-| `INVALID_BID` | Giá không cao hơn giá hiện tại, Seller tự đấu giá | `InvalidBidException` |
-| `AUCTION_CLOSED` | Phiên không ở RUNNING hoặc ngoài khung giờ | `AuctionClosedException` |
-| `INVALID_STATE` | Chuyển trạng thái không hợp lệ | `IllegalStateTransitionException` |
-| `UNAUTHENTICATED` | Thiếu/sai token, sai mật khẩu | `AuthenticationException`, `UnauthorizedException` |
-| `FORBIDDEN` | Sai vai trò hoặc không sở hữu tài nguyên | `ForbiddenException` |
-| `NOT_FOUND` | Không có auction/item/user | `NotFoundException` |
-| `CONFLICT` | Trùng username... | `ConflictException`, `DuplicateUserException` |
-| `INTERNAL` | Lỗi server/DB. `message` **không** lộ chi tiết; chi tiết chỉ ghi log server | mọi exception khác |
+| `error`           | Ý nghĩa                                                                                 | Nguồn trong code                                   |
+|-------------------|-----------------------------------------------------------------------------------------|----------------------------------------------------|
+| `BAD_REQUEST`     | JSON hỏng, thiếu trường, type lạ, dòng quá dài                                          | `ProtocolException`                                |
+| `VALIDATION`      | Dữ liệu sai (giá âm, `endTime` trước `startTime`...)                                    | `ValidationException`                              |
+| `INVALID_BID`     | Giá không cao hơn giá hiện tại, Seller tự đấu giá                                       | `InvalidBidException`                              |
+| `AUCTION_CLOSED`  | Phiên không ở RUNNING hoặc ngoài khung giờ                                              | `AuctionClosedException`                           |
+| `INVALID_STATE`   | Chuyển trạng thái không hợp lệ                                                          | `IllegalStateTransitionException`                  |
+| `UNAUTHENTICATED` | Thiếu/sai token, sai mật khẩu                                                           | `AuthenticationException`, `UnauthorizedException` |
+| `FORBIDDEN`       | Sai vai trò hoặc không sở hữu tài nguyên                                                | `ForbiddenException`                               |
+| `NOT_FOUND`       | Không có auction/item/user                                                              | `NotFoundException`                                |
+| `CONFLICT`        | Trùng username; item đang bận (đang có phiên nên không sửa, xóa, hay mở phiên mới được) | `ConflictException`, `DuplicateUserException`      | `ConflictException`, `DuplicateUserException`      |
+| `INTERNAL`        | Lỗi server/DB. `message` **không** lộ chi tiết; chi tiết chỉ ghi log server             | mọi exception khác                                 |
 
 Bid thua do cạnh tranh (hai người đặt cùng lúc) cũng là `INVALID_BID`: server xử lý tuần tự theo từng
 phiên, người đến sau thấy giá đã tăng. Client nên hiển thị thông báo rồi cập nhật giá hiện tại.
@@ -144,11 +144,11 @@ rồi làm lại 3 bước trên cho phiên đang xem. Subscription không đư�
 
 ## 8. Thuộc tính `attributes` của Item
 
-| `type` | Khóa bắt buộc | Kiểu |
-|---|---|---|
-| `ELECTRONICS` | `brand`, `warrantyMonths` | chuỗi, số nguyên |
-| `ART` | `artist`, `creationYear` | chuỗi, số nguyên |
-| `VEHICLE` | `make`, `model`, `manufactureYear` | chuỗi, chuỗi, số nguyên |
+| `type`        | Khóa bắt buộc                      | Kiểu                    |
+|---------------|------------------------------------|-------------------------|
+| `ELECTRONICS` | `brand`, `warrantyMonths`          | chuỗi, số nguyên        |
+| `ART`         | `artist`, `creationYear`           | chuỗi, số nguyên        |
+| `VEHICLE`     | `make`, `model`, `manufactureYear` | chuỗi, chuỗi, số nguyên |
 
 Thiếu khóa hoặc sai kiểu → `VALIDATION` (do `ItemFactory`).
 
