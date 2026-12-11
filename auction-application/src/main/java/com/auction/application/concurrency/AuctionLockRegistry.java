@@ -12,6 +12,15 @@ public final class AuctionLockRegistry {
         return locks.computeIfAbsent(auctionId, ignored -> new ReentrantLock());
     }
 
+    /**
+     * Khóa theo sản phẩm: tuần tự hóa "tạo phiên", "sửa item", "xóa item" trên cùng một item để
+     * không có chuyện vừa kiểm tra xong item rảnh thì phiên khác chen vào.
+     */
+    public ReentrantLock itemLock(String itemId) {
+        if (itemId == null || itemId.isBlank()) throw new IllegalArgumentException("itemId is required");
+        return locks.computeIfAbsent("item:" + itemId, ignored -> new ReentrantLock());
+    }
+
     public ReentrantLock getLock(String auctionId) {
         return lockFor(auctionId);
     }

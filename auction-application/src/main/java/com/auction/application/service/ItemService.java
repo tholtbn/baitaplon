@@ -1,5 +1,6 @@
 package com.auction.application.service;
 
+import com.auction.application.concurrency.AuctionLockRegistry;
 import com.auction.application.exception.ConflictException;
 import com.auction.application.exception.ForbiddenException;
 import com.auction.application.exception.NotFoundException;
@@ -11,15 +12,22 @@ import com.auction.domain.model.user.User;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.concurrent.locks.ReentrantLock;
 
 public class ItemService {
 
     private final ItemRepository itemRepository;
     private final AuctionRepository auctionRepository;
+    private final AuctionLockRegistry lockRegistry;
 
-    public ItemService(ItemRepository itemRepository, AuctionRepository auctionRepository) {
+    /** lockRegistry phải là CÙNG instance với AuctionService để khóa theo item có tác dụng. */
+    public ItemService(
+            ItemRepository itemRepository,
+            AuctionRepository auctionRepository,
+            AuctionLockRegistry lockRegistry) {
         this.itemRepository = itemRepository;
         this.auctionRepository = auctionRepository;
+        this.lockRegistry = lockRegistry;
     }
 
     public void createItem(User seller, Item item) {
@@ -31,6 +39,7 @@ public class ItemService {
         itemRepository.save(item);
     }
 
+    /** Không được sửa khi sản phẩm đang trong phiên OPEN/RUNNING: thông tin phải nhất quán suốt phiên. */
     public void updateItem(
             User seller,
             String itemId,
@@ -40,23 +49,40 @@ public class ItemService {
 
         Permissions.requireSeller(seller);
 
-        Item item = findItem(itemId);
-        checkOwnership(seller, item);
+        ReentrantLock lock = lockRegistry.itemLock(itemId);
+        lock.lock();
+        try {
+            Item item = findItem(itemId);
+            checkOwnership(seller, item);
 
-        item.updateBasicInfo(name, description, startingPrice);
-        itemRepository.save(item);
+            if (isInActiveAuction(itemId)) {
+                throw new ConflictException("Cannot edit an item in an active auction");
+            }
+
+            item.updateBasicInfo(name, description, startingPrice);
+            itemRepository.save(item);
+        } finally {
+            lock.unlock();
+        }
     }
 
+    /** Không được xóa khi sản phẩm đã gắn với bất kỳ phiên nào, để không có phiên trỏ tới sản phẩm không còn. */
     public void deleteItem(User seller, String itemId) {
         Permissions.requireSeller(seller);
 
-        Item item = findItem(itemId);
-        checkOwnership(seller, item);
+        ReentrantLock lock = lockRegistry.itemLock(itemId);
+        lock.lock();
+        try {
+            Item item = findItem(itemId);
+            checkOwnership(seller, item);
 
-        if (isInActiveAuction(itemId)) {
-            throw new ConflictException("Cannot delete an item in an active auction");
+            if (hasAnyAuction(itemId)) {
+                throw new ConflictException("Cannot delete an item that has been used in an auction");
+            }
+            itemRepository.deleteById(itemId);
+        } finally {
+            lock.unlock();
         }
-        itemRepository.deleteById(itemId);
     }
 
     public List<Item> listMyItems(User seller) {
@@ -65,11 +91,14 @@ public class ItemService {
     }
 
     private boolean isInActiveAuction(String itemId) {
-        return hasAuctionFor(itemId, AuctionStatus.OPEN) || hasAuctionFor(itemId, AuctionStatus.RUNNING);
+        return auctionRepository.findAll().stream()
+                .filter(auction -> auction.getItemId().equals(itemId))
+                .anyMatch(auction -> auction.getStatus() == AuctionStatus.OPEN
+                        || auction.getStatus() == AuctionStatus.RUNNING);
     }
 
-    private boolean hasAuctionFor(String itemId, AuctionStatus status) {
-        return auctionRepository.findByStatus(status).stream()
+    private boolean hasAnyAuction(String itemId) {
+        return auctionRepository.findAll().stream()
                 .anyMatch(auction -> auction.getItemId().equals(itemId));
     }
 

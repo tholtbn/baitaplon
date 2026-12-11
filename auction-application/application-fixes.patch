@@ -1,0 +1,330 @@
+diff --git a/auction-application/src/main/java/com/auction/application/concurrency/AuctionLockRegistry.java b/auction-application/src/main/java/com/auction/application/concurrency/AuctionLockRegistry.java
+index b35bb6f..f454248 100644
+--- a/auction-application/src/main/java/com/auction/application/concurrency/AuctionLockRegistry.java
++++ b/auction-application/src/main/java/com/auction/application/concurrency/AuctionLockRegistry.java
+@@ -12,6 +12,15 @@ public final class AuctionLockRegistry {
+         return locks.computeIfAbsent(auctionId, ignored -> new ReentrantLock());
+     }
+ 
++    /**
++     * Khóa theo sản phẩm: tuần tự hóa "tạo phiên", "sửa item", "xóa item" trên cùng một item để
++     * không có chuyện vừa kiểm tra xong item rảnh thì phiên khác chen vào.
++     */
++    public ReentrantLock itemLock(String itemId) {
++        if (itemId == null || itemId.isBlank()) throw new IllegalArgumentException("itemId is required");
++        return locks.computeIfAbsent("item:" + itemId, ignored -> new ReentrantLock());
++    }
++
+     public ReentrantLock getLock(String auctionId) {
+         return lockFor(auctionId);
+     }
+diff --git a/auction-application/src/main/java/com/auction/application/event/AuctionFinishedEvent.java b/auction-application/src/main/java/com/auction/application/event/AuctionFinishedEvent.java
+index 94a4823..af4c48a 100644
+--- a/auction-application/src/main/java/com/auction/application/event/AuctionFinishedEvent.java
++++ b/auction-application/src/main/java/com/auction/application/event/AuctionFinishedEvent.java
+@@ -14,9 +14,5 @@ public record AuctionFinishedEvent(
+             throw new IllegalArgumentException("event fields are required");
+         }
+     }
+- 
+-    public AuctionFinishedEvent(String auctionId, Instant occurredAt) {
+-        this(auctionId, null, null, occurredAt);
+-    }
+-}
++ }
+  
+diff --git a/auction-application/src/main/java/com/auction/application/exception/UnauthorizedException.java b/auction-application/src/main/java/com/auction/application/exception/UnauthorizedException.java
+deleted file mode 100644
+index 19d85fc..0000000
+--- a/auction-application/src/main/java/com/auction/application/exception/UnauthorizedException.java
++++ /dev/null
+@@ -1,5 +0,0 @@
+-package com.auction.application.exception;
+-
+-public class UnauthorizedException extends RuntimeException {
+-    public UnauthorizedException(String message) { super(message); }
+-}
+diff --git a/auction-application/src/main/java/com/auction/application/exception/BlockListRepository.java b/auction-application/src/main/java/com/auction/application/port/BlockListRepository.java
+similarity index 100%
+rename from auction-application/src/main/java/com/auction/application/exception/BlockListRepository.java
+rename to auction-application/src/main/java/com/auction/application/port/BlockListRepository.java
+diff --git a/auction-application/src/main/java/com/auction/application/scheduler/AuctionLifecycleScheduler.java b/auction-application/src/main/java/com/auction/application/scheduler/AuctionLifecycleScheduler.java
+index 4685f8d..d3d15ab 100644
+--- a/auction-application/src/main/java/com/auction/application/scheduler/AuctionLifecycleScheduler.java
++++ b/auction-application/src/main/java/com/auction/application/scheduler/AuctionLifecycleScheduler.java
+@@ -98,9 +98,10 @@ public class AuctionLifecycleScheduler implements AutoCloseable {
+                 auction.finish(now);
+                 auctionRepository.save(auction);
+ 
+-                // Constructor nhận (String, Instant).
+                 events.add(new AuctionFinishedEvent(
+                         auction.getId(),
++                        auction.getWinnerId().orElse(null),
++                        auction.getCurrentPrice(),
+                         clock.instant()));
+             }
+         } finally {
+diff --git a/auction-application/src/main/java/com/auction/application/service/AuctionService.java b/auction-application/src/main/java/com/auction/application/service/AuctionService.java
+index 6231fc0..23728c8 100644
+--- a/auction-application/src/main/java/com/auction/application/service/AuctionService.java
++++ b/auction-application/src/main/java/com/auction/application/service/AuctionService.java
+@@ -3,6 +3,7 @@ package com.auction.application.service;
+ import com.auction.application.concurrency.AuctionLockRegistry;
+ import com.auction.application.event.AuctionCanceledEvent;
+ import com.auction.application.exception.AuthenticationException;
++import com.auction.application.exception.ConflictException;
+ import com.auction.application.exception.ForbiddenException;
+ import com.auction.application.exception.NotFoundException;
+ import com.auction.application.port.AuctionRepository;
+@@ -10,7 +11,9 @@ import com.auction.application.port.EventPublisher;
+ import com.auction.application.port.IdGenerator;
+ import com.auction.application.port.ItemRepository;
+ import com.auction.contract.vocab.AuctionStatus;
++import com.auction.contract.vocab.Role;
+ import com.auction.domain.exception.IllegalStateTransitionException;
++import com.auction.domain.exception.ValidationException;
+ import com.auction.domain.model.auction.Auction;
+ import com.auction.domain.model.item.Item;
+ import com.auction.domain.model.user.User;
+@@ -18,7 +21,6 @@ import com.auction.domain.rule.AntiSnipingPolicy;
+ import org.slf4j.Logger;
+ import org.slf4j.LoggerFactory;
+ 
+-import java.math.BigDecimal;
+ import java.time.Clock;
+ import java.time.Instant;
+ import java.util.List;
+@@ -50,50 +52,76 @@ public class AuctionService {
+         this.clock = clock;
+     }
+ 
++    /**
++     * Tạo phiên đấu giá cho một sản phẩm của seller. Giá khởi điểm LUÔN lấy từ sản phẩm, không nhận
++     * từ người gọi, để giá hiển thị và giá đấu không thể lệch nhau.
++     *
++     * @throws ValidationException nếu {@code endTime} đã qua hoặc không sau {@code startTime}
++     * @throws ConflictException nếu sản phẩm đang có phiên khác (OPEN, RUNNING hoặc đã có người thắng)
++     */
+     public Auction createAuction(
+             User seller,
+             String itemId,
+-            BigDecimal startingPrice,
+             Instant startTime,
+             Instant endTime,
+             AntiSnipingPolicy antiSnipingPolicy) {
+ 
+         Permissions.requireSeller(seller);
+ 
+-        Item item = itemRepository.findById(itemId)
+-                .orElseThrow(() -> new NotFoundException("Item", itemId));
++        // Khóa theo item: kiểm tra "item còn rảnh" và lưu phiên mới phải là một bước nguyên tử.
++        ReentrantLock lock = lockRegistry.itemLock(itemId);
++        lock.lock();
++        try {
++            Item item = itemRepository.findById(itemId)
++                    .orElseThrow(() -> new NotFoundException("Item", itemId));
+ 
+-        if (!seller.getId().equals(item.getSellerId())) {
+-            throw new ForbiddenException("You do not own this item");
+-        }
++            if (!seller.getId().equals(item.getSellerId())) {
++                throw new ForbiddenException("You do not own this item");
++            }
++            if (endTime != null && !endTime.isAfter(clock.instant())) {
++                throw new ValidationException("endTime must be in the future");
++            }
++            if (hasBlockingAuction(itemId)) {
++                throw new ConflictException("Item already has an active or completed auction");
++            }
++
++            Auction auction = new Auction(
++                    idGenerator.newId(),
++                    itemId,
++                    seller.getId(),
++                    item.getStartingPrice(),
++                    startTime,
++                    endTime,
++                    antiSnipingPolicy == null ? AntiSnipingPolicy.disabled() : antiSnipingPolicy);
+ 
+-        Auction auction = new Auction(
+-                idGenerator.newId(),
+-                itemId,
+-                seller.getId(),
+-                startingPrice,
+-                startTime,
+-                endTime,
+-                antiSnipingPolicy == null ? AntiSnipingPolicy.disabled() : antiSnipingPolicy
+-        );
+-
+-        auctionRepository.save(auction);
+-        return auction;
++            auctionRepository.save(auction);
++            return auction;
++        } finally {
++            lock.unlock();
++        }
+     }
+ 
+-    /** Chỉ seller sở hữu phiên được hủy, và chỉ khi phiên chưa có bid nào. */
+-    public void cancelAuction(User seller, String auctionId) {
+-        Permissions.requireSeller(seller);
++    /**
++     * Seller sở hữu phiên được hủy khi phiên chưa có bid nào. Admin được hủy mọi phiên (xử lý vi
++     * phạm), kể cả phiên đã có bid.
++     */
++    public void cancelAuction(User caller, String auctionId) {
++        if (caller == null) {
++            throw new AuthenticationException("Authentication required");
++        }
+ 
+         ReentrantLock lock = lockRegistry.getLock(auctionId);
+         lock.lock();
+         try {
+             Auction auction = findAuction(auctionId);
+ 
+-            if (!seller.getId().equals(auction.getSellerId())) {
+-                throw new ForbiddenException("You do not own this auction");
++            boolean isAdmin = Permissions.isAdmin(caller);
++            boolean isOwner = caller.getRole() == Role.SELLER
++                    && caller.getId().equals(auction.getSellerId());
++            if (!isOwner && !isAdmin) {
++                throw new ForbiddenException("Only the owning seller or an admin can cancel this auction");
+             }
+-            if (!auction.getBids().isEmpty()) {
++            if (!isAdmin && !auction.getBids().isEmpty()) {
+                 throw new IllegalStateTransitionException("Cannot cancel an auction that already has bids");
+             }
+ 
+@@ -141,6 +169,20 @@ public class AuctionService {
+         return auctionRepository.findByStatus(status);
+     }
+ 
++    /**
++     * Phiên nào chặn việc mở phiên mới cho cùng item: đang OPEN/RUNNING, hoặc đã kết thúc có người
++     * thắng. Phiên bị hủy, hoặc kết thúc mà không ai bid, thì item được đăng lại.
++     */
++    private boolean hasBlockingAuction(String itemId) {
++        return auctionRepository.findAll().stream()
++                .filter(auction -> auction.getItemId().equals(itemId))
++                .anyMatch(auction -> switch (auction.getStatus()) {
++                    case OPEN, RUNNING -> true;
++                    case FINISHED, PAID -> auction.getLeaderId().isPresent();
++                    case CANCELED -> false;
++                });
++    }
++
+     private Auction findAuction(String auctionId) {
+         return auctionRepository.findById(auctionId)
+                 .orElseThrow(() -> new NotFoundException("Auction", auctionId));
+diff --git a/auction-application/src/main/java/com/auction/application/service/ItemService.java b/auction-application/src/main/java/com/auction/application/service/ItemService.java
+index 3e46e91..f70e6f8 100644
+--- a/auction-application/src/main/java/com/auction/application/service/ItemService.java
++++ b/auction-application/src/main/java/com/auction/application/service/ItemService.java
+@@ -1,5 +1,6 @@
+ package com.auction.application.service;
+ 
++import com.auction.application.concurrency.AuctionLockRegistry;
+ import com.auction.application.exception.ConflictException;
+ import com.auction.application.exception.ForbiddenException;
+ import com.auction.application.exception.NotFoundException;
+@@ -11,15 +12,22 @@ import com.auction.domain.model.user.User;
+ 
+ import java.math.BigDecimal;
+ import java.util.List;
++import java.util.concurrent.locks.ReentrantLock;
+ 
+ public class ItemService {
+ 
+     private final ItemRepository itemRepository;
+     private final AuctionRepository auctionRepository;
++    private final AuctionLockRegistry lockRegistry;
+ 
+-    public ItemService(ItemRepository itemRepository, AuctionRepository auctionRepository) {
++    /** lockRegistry phải là CÙNG instance với AuctionService để khóa theo item có tác dụng. */
++    public ItemService(
++            ItemRepository itemRepository,
++            AuctionRepository auctionRepository,
++            AuctionLockRegistry lockRegistry) {
+         this.itemRepository = itemRepository;
+         this.auctionRepository = auctionRepository;
++        this.lockRegistry = lockRegistry;
+     }
+ 
+     public void createItem(User seller, Item item) {
+@@ -31,6 +39,7 @@ public class ItemService {
+         itemRepository.save(item);
+     }
+ 
++    /** Không được sửa khi sản phẩm đang trong phiên OPEN/RUNNING: thông tin phải nhất quán suốt phiên. */
+     public void updateItem(
+             User seller,
+             String itemId,
+@@ -40,23 +49,40 @@ public class ItemService {
+ 
+         Permissions.requireSeller(seller);
+ 
+-        Item item = findItem(itemId);
+-        checkOwnership(seller, item);
++        ReentrantLock lock = lockRegistry.itemLock(itemId);
++        lock.lock();
++        try {
++            Item item = findItem(itemId);
++            checkOwnership(seller, item);
+ 
+-        item.updateBasicInfo(name, description, startingPrice);
+-        itemRepository.save(item);
++            if (isInActiveAuction(itemId)) {
++                throw new ConflictException("Cannot edit an item in an active auction");
++            }
++
++            item.updateBasicInfo(name, description, startingPrice);
++            itemRepository.save(item);
++        } finally {
++            lock.unlock();
++        }
+     }
+ 
++    /** Không được xóa khi sản phẩm đã gắn với bất kỳ phiên nào, để không có phiên trỏ tới sản phẩm không còn. */
+     public void deleteItem(User seller, String itemId) {
+         Permissions.requireSeller(seller);
+ 
+-        Item item = findItem(itemId);
+-        checkOwnership(seller, item);
+-
+-        if (isInActiveAuction(itemId)) {
+-            throw new ConflictException("Cannot delete an item in an active auction");
++        ReentrantLock lock = lockRegistry.itemLock(itemId);
++        lock.lock();
++        try {
++            Item item = findItem(itemId);
++            checkOwnership(seller, item);
++
++            if (hasAnyAuction(itemId)) {
++                throw new ConflictException("Cannot delete an item that has been used in an auction");
++            }
++            itemRepository.deleteById(itemId);
++        } finally {
++            lock.unlock();
+         }
+-        itemRepository.deleteById(itemId);
+     }
+ 
+     public List<Item> listMyItems(User seller) {
+@@ -65,11 +91,14 @@ public class ItemService {
+     }
+ 
+     private boolean isInActiveAuction(String itemId) {
+-        return hasAuctionFor(itemId, AuctionStatus.OPEN) || hasAuctionFor(itemId, AuctionStatus.RUNNING);
++        return auctionRepository.findAll().stream()
++                .filter(auction -> auction.getItemId().equals(itemId))
++                .anyMatch(auction -> auction.getStatus() == AuctionStatus.OPEN
++                        || auction.getStatus() == AuctionStatus.RUNNING);
+     }
+ 
+-    private boolean hasAuctionFor(String itemId, AuctionStatus status) {
+-        return auctionRepository.findByStatus(status).stream()
++    private boolean hasAnyAuction(String itemId) {
++        return auctionRepository.findAll().stream()
+                 .anyMatch(auction -> auction.getItemId().equals(itemId));
+     }
+ 

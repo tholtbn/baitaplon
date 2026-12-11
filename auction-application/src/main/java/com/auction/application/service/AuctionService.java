@@ -3,6 +3,7 @@ package com.auction.application.service;
 import com.auction.application.concurrency.AuctionLockRegistry;
 import com.auction.application.event.AuctionCanceledEvent;
 import com.auction.application.exception.AuthenticationException;
+import com.auction.application.exception.ConflictException;
 import com.auction.application.exception.ForbiddenException;
 import com.auction.application.exception.NotFoundException;
 import com.auction.application.port.AuctionRepository;
@@ -10,7 +11,9 @@ import com.auction.application.port.EventPublisher;
 import com.auction.application.port.IdGenerator;
 import com.auction.application.port.ItemRepository;
 import com.auction.contract.vocab.AuctionStatus;
+import com.auction.contract.vocab.Role;
 import com.auction.domain.exception.IllegalStateTransitionException;
+import com.auction.domain.exception.ValidationException;
 import com.auction.domain.model.auction.Auction;
 import com.auction.domain.model.item.Item;
 import com.auction.domain.model.user.User;
@@ -18,7 +21,6 @@ import com.auction.domain.rule.AntiSnipingPolicy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -50,50 +52,76 @@ public class AuctionService {
         this.clock = clock;
     }
 
+    /**
+     * Tạo phiên đấu giá cho một sản phẩm của seller. Giá khởi điểm LUÔN lấy từ sản phẩm, không nhận
+     * từ người gọi, để giá hiển thị và giá đấu không thể lệch nhau.
+     *
+     * @throws ValidationException nếu {@code endTime} đã qua hoặc không sau {@code startTime}
+     * @throws ConflictException nếu sản phẩm đang có phiên khác (OPEN, RUNNING hoặc đã có người thắng)
+     */
     public Auction createAuction(
             User seller,
             String itemId,
-            BigDecimal startingPrice,
             Instant startTime,
             Instant endTime,
             AntiSnipingPolicy antiSnipingPolicy) {
 
         Permissions.requireSeller(seller);
 
-        Item item = itemRepository.findById(itemId)
-                .orElseThrow(() -> new NotFoundException("Item", itemId));
+        // Khóa theo item: kiểm tra "item còn rảnh" và lưu phiên mới phải là một bước nguyên tử.
+        ReentrantLock lock = lockRegistry.itemLock(itemId);
+        lock.lock();
+        try {
+            Item item = itemRepository.findById(itemId)
+                    .orElseThrow(() -> new NotFoundException("Item", itemId));
 
-        if (!seller.getId().equals(item.getSellerId())) {
-            throw new ForbiddenException("You do not own this item");
+            if (!seller.getId().equals(item.getSellerId())) {
+                throw new ForbiddenException("You do not own this item");
+            }
+            if (endTime != null && !endTime.isAfter(clock.instant())) {
+                throw new ValidationException("endTime must be in the future");
+            }
+            if (hasBlockingAuction(itemId)) {
+                throw new ConflictException("Item already has an active or completed auction");
+            }
+
+            Auction auction = new Auction(
+                    idGenerator.newId(),
+                    itemId,
+                    seller.getId(),
+                    item.getStartingPrice(),
+                    startTime,
+                    endTime,
+                    antiSnipingPolicy == null ? AntiSnipingPolicy.disabled() : antiSnipingPolicy);
+
+            auctionRepository.save(auction);
+            return auction;
+        } finally {
+            lock.unlock();
         }
-
-        Auction auction = new Auction(
-                idGenerator.newId(),
-                itemId,
-                seller.getId(),
-                startingPrice,
-                startTime,
-                endTime,
-                antiSnipingPolicy == null ? AntiSnipingPolicy.disabled() : antiSnipingPolicy
-        );
-
-        auctionRepository.save(auction);
-        return auction;
     }
 
-    /** Chỉ seller sở hữu phiên được hủy, và chỉ khi phiên chưa có bid nào. */
-    public void cancelAuction(User seller, String auctionId) {
-        Permissions.requireSeller(seller);
+    /**
+     * Seller sở hữu phiên được hủy khi phiên chưa có bid nào. Admin được hủy mọi phiên (xử lý vi
+     * phạm), kể cả phiên đã có bid.
+     */
+    public void cancelAuction(User caller, String auctionId) {
+        if (caller == null) {
+            throw new AuthenticationException("Authentication required");
+        }
 
         ReentrantLock lock = lockRegistry.getLock(auctionId);
         lock.lock();
         try {
             Auction auction = findAuction(auctionId);
 
-            if (!seller.getId().equals(auction.getSellerId())) {
-                throw new ForbiddenException("You do not own this auction");
+            boolean isAdmin = Permissions.isAdmin(caller);
+            boolean isOwner = caller.getRole() == Role.SELLER
+                    && caller.getId().equals(auction.getSellerId());
+            if (!isOwner && !isAdmin) {
+                throw new ForbiddenException("Only the owning seller or an admin can cancel this auction");
             }
-            if (!auction.getBids().isEmpty()) {
+            if (!isAdmin && !auction.getBids().isEmpty()) {
                 throw new IllegalStateTransitionException("Cannot cancel an auction that already has bids");
             }
 
@@ -139,6 +167,20 @@ public class AuctionService {
 
     public List<Auction> listAuctionsByStatus(AuctionStatus status) {
         return auctionRepository.findByStatus(status);
+    }
+
+    /**
+     * Phiên nào chặn việc mở phiên mới cho cùng item: đang OPEN/RUNNING, hoặc đã kết thúc có người
+     * thắng. Phiên bị hủy, hoặc kết thúc mà không ai bid, thì item được đăng lại.
+     */
+    private boolean hasBlockingAuction(String itemId) {
+        return auctionRepository.findAll().stream()
+                .filter(auction -> auction.getItemId().equals(itemId))
+                .anyMatch(auction -> switch (auction.getStatus()) {
+                    case OPEN, RUNNING -> true;
+                    case FINISHED, PAID -> auction.getLeaderId().isPresent();
+                    case CANCELED -> false;
+                });
     }
 
     private Auction findAuction(String auctionId) {

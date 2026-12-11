@@ -98,9 +98,10 @@ public class AuctionLifecycleScheduler implements AutoCloseable {
                 auction.finish(now);
                 auctionRepository.save(auction);
 
-                // Constructor nhận (String, Instant).
                 events.add(new AuctionFinishedEvent(
                         auction.getId(),
+                        auction.getWinnerId().orElse(null),
+                        auction.getCurrentPrice(),
                         clock.instant()));
             }
         } finally {

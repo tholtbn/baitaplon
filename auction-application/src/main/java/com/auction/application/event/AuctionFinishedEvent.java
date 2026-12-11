@@ -14,9 +14,5 @@ public record AuctionFinishedEvent(
             throw new IllegalArgumentException("event fields are required");
         }
     }
- 
-    public AuctionFinishedEvent(String auctionId, Instant occurredAt) {
-        this(auctionId, null, null, occurredAt);
-    }
-}
+ }
  
