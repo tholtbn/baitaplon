@@ -13,6 +13,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -185,6 +186,11 @@ public class Auction extends Entity {
         return endTime;
     }
 
+    /** Luật gia hạn của phiên; tầng lưu trữ dùng để ghi lại và khôi phục phiên. */
+    public AntiSnipingPolicy getAntiSnipingPolicy() {
+        return antiSniping;
+    }
+
     public AuctionStatus getStatus() {
         return status;
     }
@@ -208,6 +214,13 @@ public class Auction extends Entity {
     public List<BidTransaction> getBids() {
         return Collections.unmodifiableList(bids);
     }
+
+    /**
+     * Khôi phục một phiên đã lưu (chỉ dành cho tầng lưu trữ). Không chạy lại luật đặt giá: dữ liệu
+     * được coi là đã hợp lệ lúc ghi. Lịch sử bid được sắp lại theo thời điểm đặt giá.
+     *
+     * @throws ValidationException nếu dữ liệu cơ bản sai (như constructor)
+     */
     public static Auction restore(
             String id,
             String itemId,
@@ -227,6 +240,7 @@ public class Auction extends Entity {
         auction.bids.clear();
         if (bids != null) {
             auction.bids.addAll(bids);
+            auction.bids.sort(Comparator.comparing(BidTransaction::getPlacedAt));
         }
         return auction;
     }
