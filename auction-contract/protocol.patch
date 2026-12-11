@@ -1,0 +1,684 @@
+diff --git a/auction-contract/src/main/java/com/auction/contract/event/AuctionExtendedPayload.java b/auction-contract/src/main/java/com/auction/contract/event/AuctionExtendedPayload.java
+new file mode 100644
+index 0000000..3826f2b
+--- /dev/null
++++ b/auction-contract/src/main/java/com/auction/contract/event/AuctionExtendedPayload.java
+@@ -0,0 +1,7 @@
++package com.auction.contract.event;
++
++import java.time.Instant;
++
++/** Event AUCTION_EXTENDED: anti-sniping vừa kéo dài phiên. */
++public record AuctionExtendedPayload(String auctionId, Instant previousEndTime,
++                                     Instant newEndTime, Instant occurredAt) {}
+diff --git a/auction-contract/src/main/java/com/auction/contract/event/AuctionFinishedPayload.java b/auction-contract/src/main/java/com/auction/contract/event/AuctionFinishedPayload.java
+new file mode 100644
+index 0000000..e8566dd
+--- /dev/null
++++ b/auction-contract/src/main/java/com/auction/contract/event/AuctionFinishedPayload.java
+@@ -0,0 +1,8 @@
++package com.auction.contract.event;
++
++import java.math.BigDecimal;
++import java.time.Instant;
++
++/** Event AUCTION_FINISHED. {@code winnerId} null nếu phiên kết thúc mà không có bid nào. */
++public record AuctionFinishedPayload(String auctionId, String winnerId,
++                                     BigDecimal finalPrice, Instant occurredAt) {}
+diff --git a/auction-contract/src/main/java/com/auction/contract/event/AuctionLifecyclePayload.java b/auction-contract/src/main/java/com/auction/contract/event/AuctionLifecyclePayload.java
+new file mode 100644
+index 0000000..103830a
+--- /dev/null
++++ b/auction-contract/src/main/java/com/auction/contract/event/AuctionLifecyclePayload.java
+@@ -0,0 +1,6 @@
++package com.auction.contract.event;
++
++import java.time.Instant;
++
++/** Payload chung cho event AUCTION_STARTED và AUCTION_CANCELED (chỉ cần biết phiên nào, lúc nào). */
++public record AuctionLifecyclePayload(String auctionId, Instant occurredAt) {}
+diff --git a/auction-contract/src/main/java/com/auction/contract/event/BidPlacedPayload.java b/auction-contract/src/main/java/com/auction/contract/event/BidPlacedPayload.java
+index 92004cc..2396210 100644
+--- a/auction-contract/src/main/java/com/auction/contract/event/BidPlacedPayload.java
++++ b/auction-contract/src/main/java/com/auction/contract/event/BidPlacedPayload.java
+@@ -4,5 +4,10 @@ import com.auction.contract.dto.BidDto;
+ import java.math.BigDecimal;
+ import java.time.Instant;
+ 
++/**
++ * Event BID_PLACED. Mỗi bid (kể cả bid do auto-bid sinh ra) phát một event riêng, theo đúng thứ tự
++ * đặt giá. {@code endTime} là thời điểm kết thúc sau bid này (đã tính anti-sniping).
++ */
+ public record BidPlacedPayload(String auctionId, BidDto bid, BigDecimal currentPrice,
+-                               String leaderId, Instant endTime) {}
+\ No newline at end of file
++                               String leaderId, Instant endTime,
++                               Instant occurredAt) {}
+\ No newline at end of file
+diff --git a/auction-contract/src/main/java/com/auction/contract/protocol/MessageCodec.java b/auction-contract/src/main/java/com/auction/contract/protocol/MessageCodec.java
+new file mode 100644
+index 0000000..faf8da7
+--- /dev/null
++++ b/auction-contract/src/main/java/com/auction/contract/protocol/MessageCodec.java
+@@ -0,0 +1,113 @@
++package com.auction.contract.protocol;
++
++import com.auction.contract.json.Json;
++import com.auction.contract.vocab.ErrorCode;
++import com.fasterxml.jackson.core.JsonProcessingException;
++import com.fasterxml.jackson.databind.JsonNode;
++
++/**
++ * Mã hóa/giải mã một dòng JSON của giao thức. Client và server cùng dùng lớp này để không bên nào
++ * tự nối chuỗi JSON hay tự phân biệt Response/Event theo cách riêng.
++ *
++ * <p>Quy ước: mỗi message là đúng MỘT dòng; ký tự xuống dòng bên trong chuỗi luôn bị Jackson escape
++ * thành {@code \n} nên không phá khung. Người gọi thêm '\n' khi ghi ra socket.
++ */
++public final class MessageCodec {
++
++    private MessageCodec() {}
++
++    public static String encode(Request request) {
++        return write(request);
++    }
++
++    public static String encode(ServerMessage message) {
++        return write(message);
++    }
++
++    /**
++     * Giải mã dòng client gửi lên. Đọc {@code requestId} trước để dù {@code type} sai vẫn trả lời
++     * được đúng request.
++     *
++     * @throws ProtocolException BAD_REQUEST nếu dòng quá dài, không phải JSON object, thiếu
++     *     requestId/type hoặc type không tồn tại
++     */
++    public static Request decodeRequest(String line) {
++        JsonNode root = readObject(line, null);
++        String requestId = text(root.get("requestId"));
++        if (requestId == null || requestId.isBlank()) {
++            throw new ProtocolException(null, ErrorCode.BAD_REQUEST, "requestId is required");
++        }
++        String typeName = text(root.get("type"));
++        if (typeName == null || typeName.isBlank()) {
++            throw new ProtocolException(requestId, ErrorCode.BAD_REQUEST, "type is required");
++        }
++        MessageType type;
++        try {
++            type = MessageType.valueOf(typeName);
++        } catch (IllegalArgumentException e) {
++            throw new ProtocolException(
++                    requestId, ErrorCode.BAD_REQUEST, "Unknown message type: " + typeName);
++        }
++        JsonNode payload = root.get("payload");
++        if (payload != null && payload.isNull()) {
++            payload = null;
++        }
++        return new Request(requestId, type, text(root.get("token")), payload);
++    }
++
++    /**
++     * Giải mã dòng server gửi xuống: có {@code requestId} là Response, có {@code eventType} là
++     * ServerEvent.
++     */
++    public static ServerMessage decodeServerMessage(String line) {
++        JsonNode root = readObject(line, null);
++        try {
++            if (root.has("requestId")) {
++                return Json.mapper().treeToValue(root, Response.class);
++            }
++            if (root.has("eventType")) {
++                return Json.mapper().treeToValue(root, ServerEvent.class);
++            }
++        } catch (JsonProcessingException e) {
++            throw new ProtocolException(null, ErrorCode.BAD_REQUEST, "Malformed server message", e);
++        }
++        throw new ProtocolException(
++                null, ErrorCode.BAD_REQUEST, "Message has neither requestId nor eventType");
++    }
++
++    private static JsonNode readObject(String line, String requestId) {
++        if (line == null || line.isBlank()) {
++            throw new ProtocolException(requestId, ErrorCode.BAD_REQUEST, "Empty message");
++        }
++        if (line.length() > Protocol.MAX_LINE_CHARS) {
++            throw new ProtocolException(requestId, ErrorCode.BAD_REQUEST, "Message too large");
++        }
++        JsonNode root;
++        try {
++            root = Json.mapper().readTree(line);
++        } catch (JsonProcessingException e) {
++            throw new ProtocolException(requestId, ErrorCode.BAD_REQUEST, "Malformed JSON", e);
++        }
++        if (root == null || !root.isObject()) {
++            throw new ProtocolException(
++                    requestId, ErrorCode.BAD_REQUEST, "Message must be a JSON object");
++        }
++        return root;
++    }
++
++    private static String text(JsonNode node) {
++        return node != null && node.isTextual() ? node.asText() : null;
++    }
++
++    private static String write(Object value) {
++        try {
++            String line = Json.mapper().writeValueAsString(value);
++            if (line.indexOf('\n') >= 0 || line.indexOf('\r') >= 0) {
++                throw new IllegalStateException("Encoded message must be a single line");
++            }
++            return line;
++        } catch (JsonProcessingException e) {
++            throw new IllegalStateException("Cannot encode message", e);
++        }
++    }
++}
+diff --git a/auction-contract/src/main/java/com/auction/contract/protocol/MessageType.java b/auction-contract/src/main/java/com/auction/contract/protocol/MessageType.java
+index 5b860bc..1035eb0 100644
+--- a/auction-contract/src/main/java/com/auction/contract/protocol/MessageType.java
++++ b/auction-contract/src/main/java/com/auction/contract/protocol/MessageType.java
+@@ -4,9 +4,10 @@ package com.auction.contract.protocol;
+ public enum MessageType {
+     REGISTER, LOGIN, LOGOUT,
+     LIST_AUCTIONS, GET_AUCTION, GET_BID_HISTORY,
+-    PLACE_BID, SET_AUTO_BID,
++    PLACE_BID, SET_AUTO_BID, REMOVE_AUTO_BID,
+     SUBSCRIBE, UNSUBSCRIBE,
+     LIST_MY_ITEMS, CREATE_ITEM, UPDATE_ITEM, DELETE_ITEM,
+     CREATE_AUCTION, CANCEL_AUCTION, PAY_AUCTION,
+-    LIST_USERS // admin
++    LIST_USERS, // admin
++    PING
+ }
+\ No newline at end of file
+diff --git a/auction-contract/src/main/java/com/auction/contract/protocol/Protocol.java b/auction-contract/src/main/java/com/auction/contract/protocol/Protocol.java
+new file mode 100644
+index 0000000..bbe1c4b
+--- /dev/null
++++ b/auction-contract/src/main/java/com/auction/contract/protocol/Protocol.java
+@@ -0,0 +1,21 @@
++package com.auction.contract.protocol;
++
++/** Hằng số của giao thức Client–Server. Mô tả đầy đủ ở docs/protocol.md. */
++public final class Protocol {
++
++    /** Tăng khi thay đổi giao thức theo cách không tương thích ngược. */
++    public static final int VERSION = 1;
++
++    public static final int DEFAULT_PORT = 8080;
++
++    /** Độ dài tối đa của một dòng JSON (ký tự). Server đóng kết nối nếu vượt quá. */
++    public static final int MAX_LINE_CHARS = 64 * 1024;
++
++    /** Server đóng kết nối nếu client im lặng quá thời gian này (client nên gửi PING định kỳ). */
++    public static final int IDLE_TIMEOUT_SECONDS = 60;
++
++    /** Khoảng thời gian khuyến nghị giữa hai PING của client. */
++    public static final int PING_INTERVAL_SECONDS = 20;
++
++    private Protocol() {}
++}
+diff --git a/auction-contract/src/main/java/com/auction/contract/protocol/ProtocolException.java b/auction-contract/src/main/java/com/auction/contract/protocol/ProtocolException.java
+new file mode 100644
+index 0000000..35ad176
+--- /dev/null
++++ b/auction-contract/src/main/java/com/auction/contract/protocol/ProtocolException.java
+@@ -0,0 +1,39 @@
++package com.auction.contract.protocol;
++
++import com.auction.contract.vocab.ErrorCode;
++
++/**
++ * Dòng nhận được không đúng giao thức. Mang theo {@code requestId} (nếu đọc được) để server vẫn
++ * trả lời đúng request thay vì im lặng.
++ */
++public class ProtocolException extends RuntimeException {
++
++    private final String requestId;
++    private final ErrorCode code;
++
++    public ProtocolException(String requestId, ErrorCode code, String message) {
++        super(message);
++        this.requestId = requestId;
++        this.code = code;
++    }
++
++    public ProtocolException(String requestId, ErrorCode code, String message, Throwable cause) {
++        super(message, cause);
++        this.requestId = requestId;
++        this.code = code;
++    }
++
++    /** Có thể null nếu không đọc được requestId từ dòng lỗi. */
++    public String requestId() {
++        return requestId;
++    }
++
++    public ErrorCode code() {
++        return code;
++    }
++
++    /** Response lỗi tương ứng để server gửi lại client. */
++    public Response toResponse() {
++        return Response.error(requestId, code, getMessage());
++    }
++}
+diff --git a/auction-contract/src/main/java/com/auction/contract/protocol/Response.java b/auction-contract/src/main/java/com/auction/contract/protocol/Response.java
+index ab58701..61e60a4 100644
+--- a/auction-contract/src/main/java/com/auction/contract/protocol/Response.java
++++ b/auction-contract/src/main/java/com/auction/contract/protocol/Response.java
+@@ -5,7 +5,7 @@ import com.auction.contract.vocab.ErrorCode;
+ import com.fasterxml.jackson.databind.JsonNode;
+ 
+ public record Response(String requestId, boolean success, JsonNode payload,
+-                       ErrorCode error, String message) {
++                       ErrorCode error, String message) implements ServerMessage {
+ 
+     public static Response ok(String requestId, Object payload) {
+         JsonNode node = payload == null ? null : Json.mapper().valueToTree(payload);
+diff --git a/auction-contract/src/main/java/com/auction/contract/protocol/ServerEvent.java b/auction-contract/src/main/java/com/auction/contract/protocol/ServerEvent.java
+index f16b0bb..6354fb1 100644
+--- a/auction-contract/src/main/java/com/auction/contract/protocol/ServerEvent.java
++++ b/auction-contract/src/main/java/com/auction/contract/protocol/ServerEvent.java
+@@ -4,7 +4,7 @@ import com.auction.contract.json.Json;
+ import com.fasterxml.jackson.databind.JsonNode;
+ 
+ /** Tin server chủ động đẩy cho client (không có requestId). */
+-public record ServerEvent(EventType eventType, JsonNode payload) {
++public record ServerEvent(EventType eventType, JsonNode payload) implements ServerMessage {
+ 
+     public static ServerEvent of(EventType type, Object payload) {
+         return new ServerEvent(type, Json.mapper().valueToTree(payload));
+diff --git a/auction-contract/src/main/java/com/auction/contract/protocol/ServerMessage.java b/auction-contract/src/main/java/com/auction/contract/protocol/ServerMessage.java
+new file mode 100644
+index 0000000..b4916ce
+--- /dev/null
++++ b/auction-contract/src/main/java/com/auction/contract/protocol/ServerMessage.java
+@@ -0,0 +1,7 @@
++package com.auction.contract.protocol;
++
++/**
++ * Mọi dòng server gửi xuống client: hoặc là {@link Response} (trả lời một Request, có requestId),
++ * hoặc là {@link ServerEvent} (server chủ động đẩy, có eventType).
++ */
++public sealed interface ServerMessage permits Response, ServerEvent {}
+diff --git a/auction-contract/src/main/java/com/auction/contract/request/ListAuctionsRequest.java b/auction-contract/src/main/java/com/auction/contract/request/ListAuctionsRequest.java
+new file mode 100644
+index 0000000..52cd5b2
+--- /dev/null
++++ b/auction-contract/src/main/java/com/auction/contract/request/ListAuctionsRequest.java
+@@ -0,0 +1,11 @@
++package com.auction.contract.request;
++
++import com.auction.contract.vocab.AuctionStatus;
++
++/**
++ * LIST_AUCTIONS. Payload có thể bỏ trống (lấy tất cả).
++ *
++ * @param status null = mọi trạng thái
++ * @param mine true = chỉ phiên của chính người gọi (Seller xem phiên của mình)
++ */
++public record ListAuctionsRequest(AuctionStatus status, Boolean mine) {}
+diff --git a/auction-contract/src/main/java/com/auction/contract/response/AuctionListResponse.java b/auction-contract/src/main/java/com/auction/contract/response/AuctionListResponse.java
+new file mode 100644
+index 0000000..d0b8c42
+--- /dev/null
++++ b/auction-contract/src/main/java/com/auction/contract/response/AuctionListResponse.java
+@@ -0,0 +1,7 @@
++package com.auction.contract.response;
++
++import com.auction.contract.dto.AuctionDto;
++import java.util.List;
++
++/** Trả về của LIST_AUCTIONS. Bọc trong object để sau này thêm phân trang mà không đổi kiểu. */
++public record AuctionListResponse(List<AuctionDto> auctions) {}
+diff --git a/auction-contract/src/main/java/com/auction/contract/response/BidHistoryResponse.java b/auction-contract/src/main/java/com/auction/contract/response/BidHistoryResponse.java
+new file mode 100644
+index 0000000..73ea307
+--- /dev/null
++++ b/auction-contract/src/main/java/com/auction/contract/response/BidHistoryResponse.java
+@@ -0,0 +1,7 @@
++package com.auction.contract.response;
++
++import com.auction.contract.dto.BidDto;
++import java.util.List;
++
++/** Trả về của GET_BID_HISTORY: sắp xếp theo thời gian tăng dần (dùng thẳng cho line chart). */
++public record BidHistoryResponse(String auctionId, List<BidDto> bids) {}
+diff --git a/auction-contract/src/main/java/com/auction/contract/response/ItemListResponse.java b/auction-contract/src/main/java/com/auction/contract/response/ItemListResponse.java
+new file mode 100644
+index 0000000..4eadb5a
+--- /dev/null
++++ b/auction-contract/src/main/java/com/auction/contract/response/ItemListResponse.java
+@@ -0,0 +1,7 @@
++package com.auction.contract.response;
++
++import com.auction.contract.dto.ItemDto;
++import java.util.List;
++
++/** Trả về của LIST_MY_ITEMS. */
++public record ItemListResponse(List<ItemDto> items) {}
+diff --git a/auction-contract/src/main/java/com/auction/contract/response/PongResponse.java b/auction-contract/src/main/java/com/auction/contract/response/PongResponse.java
+new file mode 100644
+index 0000000..66fea4c
+--- /dev/null
++++ b/auction-contract/src/main/java/com/auction/contract/response/PongResponse.java
+@@ -0,0 +1,6 @@
++package com.auction.contract.response;
++
++import java.time.Instant;
++
++/** Trả về của PING. Client so với giờ máy mình để hiệu chỉnh đồng hồ đếm ngược. */
++public record PongResponse(Instant serverTime) {}
+diff --git a/auction-contract/src/main/java/com/auction/contract/response/UserListResponse.java b/auction-contract/src/main/java/com/auction/contract/response/UserListResponse.java
+new file mode 100644
+index 0000000..acad652
+--- /dev/null
++++ b/auction-contract/src/main/java/com/auction/contract/response/UserListResponse.java
+@@ -0,0 +1,7 @@
++package com.auction.contract.response;
++
++import com.auction.contract.dto.UserDto;
++import java.util.List;
++
++/** Trả về của LIST_USERS (chỉ ADMIN). */
++public record UserListResponse(List<UserDto> users) {}
+diff --git a/auction-contract/src/test/java/com/auction/contract/protocol/MessageCodecTest.java b/auction-contract/src/test/java/com/auction/contract/protocol/MessageCodecTest.java
+new file mode 100644
+index 0000000..cc740d6
+--- /dev/null
++++ b/auction-contract/src/test/java/com/auction/contract/protocol/MessageCodecTest.java
+@@ -0,0 +1,88 @@
++package com.auction.contract.protocol;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++import com.auction.contract.dto.BidDto;
++import com.auction.contract.event.BidPlacedPayload;
++import com.auction.contract.request.PlaceBidRequest;
++import com.auction.contract.vocab.ErrorCode;
++import java.math.BigDecimal;
++import java.time.Instant;
++import org.junit.jupiter.api.Test;
++
++class MessageCodecTest {
++
++    @Test
++    void requestRoundTripKeepsMoneyExactAndFitsOneLine() {
++        Request original = Request.of(MessageType.PLACE_BID, "tok",
++                new PlaceBidRequest("a1", new BigDecimal("1234.50")));
++
++        String line = MessageCodec.encode(original);
++        Request parsed = MessageCodec.decodeRequest(line);
++
++        assertThat(line).doesNotContain("\n");
++        assertThat(parsed.requestId()).isEqualTo(original.requestId());
++        assertThat(parsed.type()).isEqualTo(MessageType.PLACE_BID);
++        assertThat(parsed.token()).isEqualTo("tok");
++        assertThat(parsed.payloadAs(PlaceBidRequest.class).amount()).isEqualByComparingTo("1234.50");
++    }
++
++    @Test
++    void unknownTypeStillReportsRequestIdSoServerCanAnswer() {
++        assertThatThrownBy(() -> MessageCodec.decodeRequest("{\"requestId\":\"r9\",\"type\":\"NOPE\"}"))
++                .isInstanceOfSatisfying(ProtocolException.class, e -> {
++                    assertThat(e.requestId()).isEqualTo("r9");
++                    assertThat(e.code()).isEqualTo(ErrorCode.BAD_REQUEST);
++                    assertThat(e.toResponse().success()).isFalse();
++                });
++    }
++
++    @Test
++    void malformedOrIncompleteRequestsAreRejected() {
++        assertThatThrownBy(() -> MessageCodec.decodeRequest("not json"))
++                .isInstanceOf(ProtocolException.class);
++        assertThatThrownBy(() -> MessageCodec.decodeRequest("[1,2]"))
++                .isInstanceOf(ProtocolException.class);
++        assertThatThrownBy(() -> MessageCodec.decodeRequest("{\"type\":\"PING\"}"))
++                .isInstanceOf(ProtocolException.class)
++                .hasMessageContaining("requestId");
++        assertThatThrownBy(() -> MessageCodec.decodeRequest("x".repeat(Protocol.MAX_LINE_CHARS + 1)))
++                .isInstanceOf(ProtocolException.class);
++    }
++
++    @Test
++    void requestWithoutPayloadOrTokenIsValid() {
++        Request ping = MessageCodec.decodeRequest("{\"requestId\":\"p\",\"type\":\"PING\",\"payload\":null}");
++
++        assertThat(ping.payload()).isNull();
++        assertThat(ping.token()).isNull();
++    }
++
++    @Test
++    void clientTellsResponseFromEventByRequestIdOrEventType() {
++        String ok = MessageCodec.encode(Response.ok("r1", null));
++        String error = MessageCodec.encode(Response.error("r2", ErrorCode.INVALID_BID, "too low"));
++        BidDto bid = new BidDto("b1", "a1", "u2", new BigDecimal("150.00"),
++                Instant.parse("2026-01-01T19:59:50Z"));
++        String event = MessageCodec.encode(ServerEvent.of(EventType.BID_PLACED,
++                new BidPlacedPayload("a1", bid, bid.amount(), "u2",
++                        Instant.parse("2026-01-01T20:01:00Z"), Instant.parse("2026-01-01T19:59:50Z"))));
++
++        assertThat(MessageCodec.decodeServerMessage(ok)).isInstanceOf(Response.class);
++        assertThat(((Response) MessageCodec.decodeServerMessage(error)).error())
++                .isEqualTo(ErrorCode.INVALID_BID);
++        ServerMessage parsedEvent = MessageCodec.decodeServerMessage(event);
++        assertThat(parsedEvent).isInstanceOf(ServerEvent.class);
++        assertThat(((ServerEvent) parsedEvent).payloadAs(BidPlacedPayload.class).endTime())
++                .isEqualTo(Instant.parse("2026-01-01T20:01:00Z"));
++    }
++
++    @Test
++    void newlinesInsideTextNeverBreakTheFraming() {
++        String line = MessageCodec.encode(Response.error("r3", ErrorCode.VALIDATION, "a\nb"));
++
++        assertThat(line).doesNotContain("\n");
++        assertThat(((Response) MessageCodec.decodeServerMessage(line)).message()).isEqualTo("a\nb");
++    }
++}
+diff --git a/docs/protocol.md b/docs/protocol.md
+index 77ff130..247fbd5 100644
+--- a/docs/protocol.md
++++ b/docs/protocol.md
+@@ -1,16 +1,182 @@
+-Client cần phân biệt dòng nào là Response và dòng nào là ServerEvent. Quy ước: dòng có trường requestId là Response, dòng có eventType là event.
+-# Giao thức Client–Server
+-- Kết nối TCP socket, mỗi message là MỘT dòng JSON kết thúc bằng '\n', UTF-8.
+-- Client gửi Request:  {"requestId":"...","type":"PLACE_BID","token":"...","payload":{...}}
+-- Server trả Response: {"requestId":"...","success":true,"payload":{...}}
+-  {"requestId":"...","success":false,"error":"INVALID_BID","message":"..."}
+-- Server đẩy Event:    {"eventType":"BID_PLACED","payload":{...}}   (không có requestId)
+-- Tiền: string ("1234.50"). Thời gian: ISO-8601 UTC ("2026-01-01T20:00:00Z").
+-- Giờ do SERVER quyết định, client không gửi thời gian đặt giá.
+-
+-| Lệnh      | Vai trò   | Payload          | Payload trả về                   |
+-|-----------|-----------|------------------|----------------------------------|
+-| LOGIN     | -         | LoginRequest     | LoginResponse                    |
+-| PLACE_BID | BIDDER    | PlaceBidRequest  | BidDto                           |
+-| SUBSCRIBE | mọi người | SubscribeRequest | AuctionDto (+ sau đó nhận event) |
+-...(điền đủ cho mọi MessageType)
+\ No newline at end of file
++# Giao thức Client–Server (v1)
++
++Nguồn sự thật là module `auction-contract` (các record, enum, `MessageCodec`). Tài liệu này mô tả
++hành vi; khi có mâu thuẫn, sửa cả hai nơi trong cùng một commit.
++
++## 1. Truyền tải
++
++| Mục | Quy ước |
++|---|---|
++| Kênh | TCP socket, cổng mặc định `8080` (`Protocol.DEFAULT_PORT`) |
++| Khung | Mỗi message là **một dòng** JSON UTF-8 kết thúc bằng `\n` (NDJSON) |
++| Kích thước | Tối đa 64 KB/dòng (`Protocol.MAX_LINE_CHARS`); vượt quá thì server trả `BAD_REQUEST` rồi đóng kết nối |
++| Thư viện JSON | Chỉ dùng `Json.mapper()` (Jackson) ở cả hai phía, không nối chuỗi JSON thủ công |
++| Mã hóa/giải mã | Chỉ dùng `MessageCodec` |
++| Tiền | **Chuỗi** thập phân, vd `"1234.50"` (tránh sai số số thực, dùng `BigDecimal`) |
++| Thời gian | ISO-8601 UTC, vd `"2026-01-01T20:00:00Z"` |
++| Giờ chuẩn | **Server** quyết định mọi mốc thời gian. Client không gửi thời gian đặt giá |
++| Trường null | Bị bỏ khỏi JSON; trường lạ bị bỏ qua (cho phép thêm trường mà không vỡ client cũ) |
++| Treo kết nối | Client gửi `PING` mỗi ~20 giây; server đóng kết nối nếu im lặng quá 60 giây |
++
++## 2. Ba loại dòng
++
++```
++Client → Server   Request      {"requestId","type","token","payload"}
++Server → Client   Response     {"requestId","success","payload"}  hoặc  {"requestId","success":false,"error","message"}
++Server → Client   ServerEvent  {"eventType","payload"}            (server tự đẩy, KHÔNG có requestId)
++```
++
++Client phân biệt dòng nhận được: **có `requestId` → Response, có `eventType` → ServerEvent**
++(`MessageCodec.decodeServerMessage`).
++
++- `requestId`: chuỗi duy nhất do client sinh (UUID). Server chép nguyên vào Response. Client dùng nó để
++  ghép Response với Request (`Map<String, CompletableFuture<Response>>`).
++- `token`: lấy từ `LoginResponse`, gửi kèm **mọi** request trừ `REGISTER`, `LOGIN`, `PING`.
++- Một kết nối có thể có nhiều request đang chờ. Response **không** đảm bảo theo thứ tự gửi, nên bắt buộc
++  ghép theo `requestId`.
++- Response và Event có thể xen kẽ nhau trên cùng kết nối. Client phải đọc socket ở một luồng riêng và
++  chuyển về luồng JavaFX bằng `Platform.runLater` (`FxThread`).
++
++### Request không hợp lệ
++
++Server đọc `requestId` trước, rồi mới kiểm tra `type`. Nên dù `type` sai hay payload hỏng, client vẫn
++nhận được Response `BAD_REQUEST` đúng `requestId` của mình. Nếu cả `requestId` cũng không đọc được
++(JSON hỏng), Response có `requestId` bị bỏ trống.
++
++## 3. Xác thực và phân quyền
++
++- Đăng nhập thành công trả `token`. Server lưu token trong `TokenService` và gắn `User` vào phiên
++  kết nối. Thiếu hoặc sai token → `UNAUTHENTICATED`.
++- `REGISTER` chỉ cho vai trò `BIDDER` hoặc `SELLER`. Đăng ký `ADMIN` bị từ chối `FORBIDDEN`.
++- Tài khoản bị khóa (`BlockListRepository`) đăng nhập bị `FORBIDDEN`; token đang dùng bị vô hiệu.
++- Server **luôn** kiểm tra vai trò và quyền sở hữu ở tầng application (`Permissions`); handler không tin
++  bất kỳ `bidderId`/`sellerId` nào client gửi. `bidderId` luôn lấy từ token.
++
++## 4. Bảng lệnh
++
++"Đăng nhập" = cần `token`. Kiểu lấy từ các package `request`, `response`, `dto` của `auction-contract`.
++
++| Lệnh | Ai được gọi | Payload gửi | Payload trả về | Ghi chú |
++|---|---|---|---|---|
++| `REGISTER` | Công khai | `RegisterRequest` | `UserDto` | Trùng username → `CONFLICT` |
++| `LOGIN` | Công khai | `LoginRequest` | `LoginResponse` | Sai tài khoản/mật khẩu → `UNAUTHENTICATED` |
++| `LOGOUT` | Đăng nhập | – | – | Hủy token, hủy mọi subscription của kết nối |
++| `PING` | Công khai | – | `PongResponse` | Giữ kết nối; có giờ server |
++| `LIST_AUCTIONS` | Đăng nhập | `ListAuctionsRequest` (tùy chọn) | `AuctionListResponse` | Lọc theo `status`, `mine` |
++| `GET_AUCTION` | Đăng nhập | `AuctionIdRequest` | `AuctionDto` | |
++| `GET_BID_HISTORY` | Đăng nhập | `AuctionIdRequest` | `BidHistoryResponse` | Tăng dần theo thời gian, dùng cho line chart |
++| `PLACE_BID` | BIDDER | `PlaceBidRequest` | `BidDto` | Xem mục 6 |
++| `SET_AUTO_BID` | BIDDER | `SetAutoBidRequest` | `AutoBidDto` | Có thể sinh thêm `BID_PLACED` ngay lập tức |
++| `REMOVE_AUTO_BID` | BIDDER | `AuctionIdRequest` | – | |
++| `SUBSCRIBE` | Đăng nhập | `SubscribeRequest` | `AuctionDto` (ảnh chụp hiện tại) | Sau đó nhận event của phiên này |
++| `UNSUBSCRIBE` | Đăng nhập | `SubscribeRequest` | – | Idempotent |
++| `LIST_MY_ITEMS` | SELLER | – | `ItemListResponse` | |
++| `CREATE_ITEM` | SELLER | `ItemRequest` (`itemId` = null) | `ItemDto` | `attributes` phụ thuộc `type` (mục 8) |
++| `UPDATE_ITEM` | SELLER sở hữu | `ItemRequest` (có `itemId`) | `ItemDto` | Item đang trong phiên OPEN/RUNNING → `INVALID_STATE` |
++| `DELETE_ITEM` | SELLER sở hữu | `ItemIdRequest` | – | Như trên |
++| `CREATE_AUCTION` | SELLER sở hữu item | `CreateAuctionRequest` | `AuctionDto` | Giá khởi điểm lấy từ item. Hai trường sniping cùng null = tắt anti-sniping |
++| `CANCEL_AUCTION` | SELLER sở hữu hoặc ADMIN | `AuctionIdRequest` | `AuctionDto` | Phiên PAID/CANCELED → `INVALID_STATE` |
++| `PAY_AUCTION` | Người thắng cuộc | `AuctionIdRequest` | `AuctionDto` (`PAID`) | Chỉ khi `FINISHED` và có người thắng |
++| `LIST_USERS` | ADMIN | – | `UserListResponse` | |
++
++Payload là object JSON; lệnh không có payload thì bỏ trường `payload` hoặc để `null`.
++
++## 5. Event server đẩy
++
++Chỉ gửi tới kết nối **đã `SUBSCRIBE`** phiên đó. Mọi payload có `auctionId` và `occurredAt` (giờ server).
++
++| `eventType` | Payload | Khi nào |
++|---|---|---|
++| `AUCTION_STARTED` | `AuctionLifecyclePayload` | OPEN → RUNNING |
++| `BID_PLACED` | `BidPlacedPayload` | Mỗi bid hợp lệ, **kể cả bid do auto-bid sinh ra** (mỗi bid một event) |
++| `AUCTION_EXTENDED` | `AuctionExtendedPayload` | Anti-sniping kéo dài phiên |
++| `AUCTION_FINISHED` | `AuctionFinishedPayload` | RUNNING → FINISHED; `winnerId` null nếu không có bid |
++| `AUCTION_CANCELED` | `AuctionLifecyclePayload` | Phiên bị hủy |
++
++`BID_PLACED.endTime` là giờ kết thúc **sau** bid đó (đã gồm anti-sniping), nên client cập nhật đồng hồ
++đếm ngược từ chính event này. Khi anti-sniping kích hoạt, server phát `BID_PLACED` rồi `AUCTION_EXTENDED`.
++
++## 6. Đặt giá và xử lý lỗi
++
++`PLACE_BID` trả `BidDto` khi bid được ghi nhận. Mọi bid bị từ chối trả Response `success=false`:
++
++| `error` | Ý nghĩa | Nguồn trong code |
++|---|---|---|
++| `BAD_REQUEST` | JSON hỏng, thiếu trường, type lạ, dòng quá dài | `ProtocolException` |
++| `VALIDATION` | Dữ liệu sai (giá âm, `endTime` trước `startTime`...) | `ValidationException` |
++| `INVALID_BID` | Giá không cao hơn giá hiện tại, Seller tự đấu giá | `InvalidBidException` |
++| `AUCTION_CLOSED` | Phiên không ở RUNNING hoặc ngoài khung giờ | `AuctionClosedException` |
++| `INVALID_STATE` | Chuyển trạng thái không hợp lệ | `IllegalStateTransitionException` |
++| `UNAUTHENTICATED` | Thiếu/sai token, sai mật khẩu | `AuthenticationException`, `UnauthorizedException` |
++| `FORBIDDEN` | Sai vai trò hoặc không sở hữu tài nguyên | `ForbiddenException` |
++| `NOT_FOUND` | Không có auction/item/user | `NotFoundException` |
++| `CONFLICT` | Trùng username... | `ConflictException`, `DuplicateUserException` |
++| `INTERNAL` | Lỗi server/DB. `message` **không** lộ chi tiết; chi tiết chỉ ghi log server | mọi exception khác |
++
++Bid thua do cạnh tranh (hai người đặt cùng lúc) cũng là `INVALID_BID`: server xử lý tuần tự theo từng
++phiên, người đến sau thấy giá đã tăng. Client nên hiển thị thông báo rồi cập nhật giá hiện tại.
++
++## 7. Đồng bộ thời gian thực (cách client không bị lệch hoặc mất dữ liệu)
++
++Mở màn hình đấu giá trực tiếp theo đúng thứ tự:
++
++```
++1. SUBSCRIBE(auctionId)       → AuctionDto        (bắt đầu nhận event ngay từ lúc này)
++2. GET_BID_HISTORY(auctionId) → BidHistoryResponse (vẽ line chart ban đầu)
++3. Mỗi BID_PLACED nhận được   → thêm vào chart, cập nhật giá, người dẫn đầu, đồng hồ
++```
++
++Subscribe **trước**, lấy lịch sử **sau**, nên không mất bid nào xảy ra giữa hai bước. Cái giá phải trả là
++một bid có thể xuất hiện ở cả lịch sử lẫn event, nên client **phải loại trùng theo `bid.id`**.
++
++Event có thể đến không đúng thứ tự khi nhiều bid đồng thời, vì server publish sau khi nhả khóa phiên.
++Quy tắc phía client:
++- Sắp xếp điểm trên chart theo `bid.placedAt`.
++- Chỉ cập nhật "giá hiện tại" và "người dẫn đầu" khi `bid.amount` lớn hơn giá đang hiển thị
++  (giá chỉ tăng, nên event cũ đến muộn không được kéo giá xuống).
++- Chỉ cập nhật `endTime` khi lớn hơn `endTime` đang có (anti-sniping chỉ kéo dài).
++
++Đồng hồ đếm ngược: client gửi `PING`, tính độ lệch `offset = serverTime - giờ máy` rồi hiển thị
++`endTime - (giờ máy + offset)`. Server vẫn là bên duy nhất quyết định phiên đóng.
++
++Mất kết nối: client tự kết nối lại, `LOGIN` lại (token cũ vẫn dùng được nếu server chưa khởi động lại),
++rồi làm lại 3 bước trên cho phiên đang xem. Subscription không được lưu qua kết nối.
++
++## 8. Thuộc tính `attributes` của Item
++
++| `type` | Khóa bắt buộc | Kiểu |
++|---|---|---|
++| `ELECTRONICS` | `brand`, `warrantyMonths` | chuỗi, số nguyên |
++| `ART` | `artist`, `creationYear` | chuỗi, số nguyên |
++| `VEHICLE` | `make`, `model`, `manufactureYear` | chuỗi, chuỗi, số nguyên |
++
++Thiếu khóa hoặc sai kiểu → `VALIDATION` (do `ItemFactory`).
++
++## 9. Ví dụ
++
++Đăng nhập:
++```json
++→ {"requestId":"1","type":"LOGIN","payload":{"username":"an","password":"secret"}}
++← {"requestId":"1","success":true,"payload":{"token":"7f3c...","user":{"id":"u1","username":"an","role":"BIDDER"}}}
++```
++
++Đặt giá thành công, rồi mọi client đang subscribe nhận event:
++```json
++→ {"requestId":"2","type":"PLACE_BID","token":"7f3c...","payload":{"auctionId":"a1","amount":"150.00"}}
++← {"requestId":"2","success":true,"payload":{"id":"b9","auctionId":"a1","bidderId":"u1","amount":"150.00","placedAt":"2026-01-01T19:59:50Z"}}
++← {"eventType":"BID_PLACED","payload":{"auctionId":"a1","bid":{"id":"b9","auctionId":"a1","bidderId":"u1","amount":"150.00","placedAt":"2026-01-01T19:59:50Z"},"currentPrice":"150.00","leaderId":"u1","endTime":"2026-01-01T20:01:00Z","occurredAt":"2026-01-01T19:59:50Z"}}
++← {"eventType":"AUCTION_EXTENDED","payload":{"auctionId":"a1","previousEndTime":"2026-01-01T20:00:00Z","newEndTime":"2026-01-01T20:01:00Z","occurredAt":"2026-01-01T19:59:50Z"}}
++```
++
++Đặt giá thấp:
++```json
++→ {"requestId":"3","type":"PLACE_BID","token":"7f3c...","payload":{"auctionId":"a1","amount":"100.00"}}
++← {"requestId":"3","success":false,"error":"INVALID_BID","message":"Bid must be higher than the current price 150.00"}
++```
++
++## 10. Thay đổi giao thức
++
++- Thêm trường mới vào payload hoặc thêm `MessageType`/`EventType`/`ErrorCode`: **tương thích ngược**
++  (client cũ bỏ qua trường lạ), không cần đổi `Protocol.VERSION`.
++- Đổi tên/xóa/đổi nghĩa trường, hoặc đổi quy ước ở mục 1–2: tăng `Protocol.VERSION`.
++- Mỗi thay đổi phải cập nhật tài liệu này và test trong `auction-contract` trong cùng commit.
