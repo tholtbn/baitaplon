@@ -18,19 +18,28 @@ public class JdbcItemRepository implements ItemRepository {
 
     @Override
     public Optional<Item> findById(String itemId) {
+        if (itemId == null) {
+            return Optional.empty();
+        }
         return itemDao.findById(itemId).map(this::mapToDomain);
     }
 
     @Override
     public List<Item> findBySellerId(String sellerId) {
+        if (sellerId == null) {
+            return List.of();
+        }
         return itemDao.findAll().stream()
-                .filter(r -> sellerId != null && sellerId.equals(r.sellerId()))
+                .filter(r -> sellerId.equals(r.sellerId()))
                 .map(this::mapToDomain)
                 .toList();
     }
 
     @Override
     public void save(Item item) {
+        if (item == null) {
+            return;
+        }
         ItemRow row = new ItemRow(
                 item.getId(),
                 item.getSellerId(),
@@ -40,20 +49,19 @@ public class JdbcItemRepository implements ItemRepository {
                 item.getType() != null ? item.getType().name() : ItemType.ELECTRONICS.name(),
                 "AVAILABLE"
         );
-        if (itemDao.findById(item.getId()).isPresent()) {
-            itemDao.update(row);
-        } else {
-            itemDao.insert(row);
-        }
+        itemDao.upsert(row);
     }
 
     @Override
     public void deleteById(String itemId) {
+        if (itemId == null) {
+            return;
+        }
         itemDao.deleteById(itemId);
     }
 
     protected Item mapToDomain(ItemRow row) {
-        ItemType itemType = row.type() != null ? ItemType.valueOf(row.type()) : ItemType.ELECTRONICS;
+        ItemType itemType = parseItemType(row.type());
         String details = row.description() != null ? row.description() : "";
         return new Item(row.id(), row.sellerId(), row.name(), row.description(), row.startingPrice()) {
             @Override
@@ -66,5 +74,16 @@ public class JdbcItemRepository implements ItemRepository {
                 return details;
             }
         };
+    }
+
+    private ItemType parseItemType(String rawType) {
+        if (rawType == null || rawType.isBlank()) {
+            return ItemType.ELECTRONICS;
+        }
+        try {
+            return ItemType.valueOf(rawType);
+        } catch (IllegalArgumentException ex) {
+            return ItemType.ELECTRONICS;
+        }
     }
 }

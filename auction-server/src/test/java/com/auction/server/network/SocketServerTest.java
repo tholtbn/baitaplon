@@ -1,5 +1,6 @@
 package com.auction.server.network;
 
+import com.auction.server.dispatch.CommandDispatcher;
 import org.junit.jupiter.api.Test;
 
 import java.io.BufferedReader;
@@ -26,30 +27,69 @@ class SocketServerTest {
         serverThread.setDaemon(true);
         serverThread.start();
 
-        // Chờ server bind cổng thực tế
-        int boundPort = -1;
-        long deadline = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(3);
-        while (System.currentTimeMillis() < deadline) {
-            if (server.getBoundPort() > 0) {
-                boundPort = server.getBoundPort();
-                break;
-            }
-            Thread.sleep(20);
-        }
+        int boundPort = waitForBoundPort(server);
         assertTrue(boundPort > 0, "SocketServer phải bind được cổng > 0");
 
-        try (Socket client = new Socket("127.0.0.1", boundPort);
-             PrintWriter out = new PrintWriter(client.getOutputStream(), true);
-             BufferedReader in = new BufferedReader(new InputStreamReader(client.getInputStream()))) {
+        try (Socket client = new Socket("127.0.0.1", boundPort)) {
+            client.setSoTimeout(3000);
+            PrintWriter out = new PrintWriter(client.getOutputStream(), true);
+            BufferedReader in = new BufferedReader(new InputStreamReader(client.getInputStream()));
 
             assertTrue(client.isConnected());
-            // Gửi một dòng request bất kỳ; hiện dispatcher đang null nên kỳ vọng phản hồi lỗi JSON có cấu trúc
             out.println("{\"type\":\"PING\"}");
             String line = in.readLine();
             assertNotNull(line);
             assertTrue(line.contains("ERROR"));
         } finally {
             server.stop();
+            serverThread.join(2000);
         }
+    }
+
+    @Test
+    void serverShouldDispatchRegisteredCommandToSession() throws Exception {
+        SessionRegistry registry = new SessionRegistry();
+        CommandDispatcher dispatcher = new CommandDispatcher();
+        dispatcher.register("PING", (reqJson, session) ->
+                session.sendResponse("{\"status\":\"OK\",\"message\":\"PONG\"}"));
+
+        SocketServer server = new SocketServer(0, registry, dispatcher, null);
+
+        Thread serverThread = new Thread(() -> {
+            try {
+                server.start();
+            } catch (Exception ignored) {
+            }
+        });
+        serverThread.setDaemon(true);
+        serverThread.start();
+
+        int boundPort = waitForBoundPort(server);
+        assertTrue(boundPort > 0);
+
+        try (Socket client = new Socket("127.0.0.1", boundPort)) {
+            client.setSoTimeout(3000);
+            PrintWriter out = new PrintWriter(client.getOutputStream(), true);
+            BufferedReader in = new BufferedReader(new InputStreamReader(client.getInputStream()));
+
+            out.println("{\"type\":\"PING\"}");
+            String line = in.readLine();
+            assertEquals("{\"status\":\"OK\",\"message\":\"PONG\"}", line);
+        } finally {
+            server.stop();
+            serverThread.join(2000);
+        }
+    }
+
+    private static int waitForBoundPort(SocketServer server) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(3);
+        while (System.currentTimeMillis() < deadline) {
+            int port = server.getBoundPort();
+            if (port > 0) {
+                return port;
+            }
+            Thread.sleep(20);
+        }
+        return -1;
     }
 }

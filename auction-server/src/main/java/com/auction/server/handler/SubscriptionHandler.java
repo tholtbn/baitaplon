@@ -2,6 +2,7 @@ package com.auction.server.handler;
 
 import com.auction.server.network.ClientSession;
 import com.auction.server.network.SessionRegistry;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.util.Objects;
@@ -14,8 +15,9 @@ public class SubscriptionHandler {
     }
 
     public JsonObject handleSubscribe(JsonObject req, ClientSession session) {
+        ClientSession validSession = requireSession(session);
         String auctionId = extractAuctionId(req);
-        sessionRegistry.subscribe(auctionId, session);
+        sessionRegistry.subscribe(auctionId, validSession);
 
         JsonObject data = new JsonObject();
         data.addProperty("auctionId", auctionId);
@@ -24,8 +26,9 @@ public class SubscriptionHandler {
     }
 
     public JsonObject handleUnsubscribe(JsonObject req, ClientSession session) {
+        ClientSession validSession = requireSession(session);
         String auctionId = extractAuctionId(req);
-        sessionRegistry.unsubscribe(auctionId, session);
+        sessionRegistry.unsubscribe(auctionId, validSession);
 
         JsonObject data = new JsonObject();
         data.addProperty("auctionId", auctionId);
@@ -33,11 +36,22 @@ public class SubscriptionHandler {
         return data;
     }
 
+    private ClientSession requireSession(ClientSession session) {
+        if (session == null) {
+            throw new IllegalArgumentException("Session is required");
+        }
+        return session;
+    }
+
     private String extractAuctionId(JsonObject req) {
         if (req == null || !req.has("auctionId")) {
             throw new IllegalArgumentException("auctionId is required");
         }
-        String auctionId = req.get("auctionId").getAsString().trim();
+        JsonElement el = req.get("auctionId");
+        if (el == null || el.isJsonNull() || !el.isJsonPrimitive()) {
+            throw new IllegalArgumentException("auctionId must be a string");
+        }
+        String auctionId = el.getAsString().trim();
         if (auctionId.isEmpty()) {
             throw new IllegalArgumentException("auctionId must not be blank");
         }

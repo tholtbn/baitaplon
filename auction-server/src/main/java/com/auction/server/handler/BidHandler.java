@@ -1,6 +1,7 @@
 package com.auction.server.handler;
 
 import com.auction.server.network.ClientSession;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.math.BigDecimal;
@@ -17,19 +18,16 @@ public class BidHandler {
     }
 
     public JsonObject handlePlaceBid(JsonObject req, ClientSession session) {
+        if (session == null) {
+            throw new IllegalArgumentException("Session is required");
+        }
         String bidderId = session.getUserId();
         if (bidderId == null || bidderId.isBlank()) {
             throw new IllegalStateException("Session is not authenticated");
         }
-        if (req == null || !req.has("auctionId") || !req.has("amount")) {
-            throw new IllegalArgumentException("auctionId and amount are required");
-        }
 
-        String auctionId = req.get("auctionId").getAsString().trim();
-        BigDecimal amount = req.get("amount").getAsBigDecimal();
-        if (auctionId.isEmpty() || amount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("Invalid auctionId or amount");
-        }
+        String auctionId = requireNonBlankString(req, "auctionId");
+        BigDecimal amount = requirePositiveAmount(req, "amount");
 
         // TODO: Gọi BiddingService đặt giá (dùng clock của server), ví dụ:
         // var bidResult = ((BiddingService) biddingService).placeBid(auctionId, bidderId, amount, clock.instant());
@@ -40,5 +38,39 @@ public class BidHandler {
         data.addProperty("amount", amount);
         data.addProperty("timestamp", clock.instant().toString());
         return data;
+    }
+
+    private String requireNonBlankString(JsonObject req, String field) {
+        if (req == null || !req.has(field)) {
+            throw new IllegalArgumentException(field + " is required");
+        }
+        JsonElement el = req.get(field);
+        if (el == null || el.isJsonNull() || !el.isJsonPrimitive()) {
+            throw new IllegalArgumentException(field + " must be a string");
+        }
+        String value = el.getAsString().trim();
+        if (value.isEmpty()) {
+            throw new IllegalArgumentException(field + " must not be blank");
+        }
+        return value;
+    }
+
+    private BigDecimal requirePositiveAmount(JsonObject req, String field) {
+        if (req == null || !req.has(field)) {
+            throw new IllegalArgumentException(field + " is required");
+        }
+        JsonElement el = req.get(field);
+        if (el == null || el.isJsonNull() || !el.isJsonPrimitive()) {
+            throw new IllegalArgumentException(field + " must be a number");
+        }
+        try {
+            BigDecimal value = el.getAsBigDecimal();
+            if (value == null || value.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException(field + " must be greater than 0");
+            }
+            return value;
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException(field + " is not a valid number");
+        }
     }
 }

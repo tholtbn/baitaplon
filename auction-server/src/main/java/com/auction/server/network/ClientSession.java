@@ -1,6 +1,7 @@
 package com.auction.server.network;
 
 import com.auction.server.dispatch.CommandDispatcher;
+import com.auction.server.error.ExceptionMapper;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -17,19 +18,30 @@ public class ClientSession implements Runnable {
     private final Socket socket;
     private final SessionRegistry sessionRegistry;
     private final CommandDispatcher dispatcher;
+    private final ExceptionMapper exceptionMapper;
     private PrintWriter writer;
     private String userId;
     private String token;
     private final Set<String> subscribedAuctions = Collections.synchronizedSet(new HashSet<>());
 
     public ClientSession(Socket socket, SessionRegistry sessionRegistry) {
-        this(socket, sessionRegistry, null);
+        this(socket, sessionRegistry, null, null);
     }
 
     public ClientSession(Socket socket, SessionRegistry sessionRegistry, CommandDispatcher dispatcher) {
+        this(socket, sessionRegistry, dispatcher, null);
+    }
+
+    public ClientSession(
+            Socket socket,
+            SessionRegistry sessionRegistry,
+            CommandDispatcher dispatcher,
+            ExceptionMapper exceptionMapper
+    ) {
         this.socket = socket;
         this.sessionRegistry = sessionRegistry;
         this.dispatcher = dispatcher;
+        this.exceptionMapper = exceptionMapper;
     }
 
     @Override
@@ -87,6 +99,10 @@ public class ClientSession implements Runnable {
             return root.get("messageType").getAsString();
         }
         return null;
+    }
+
+    public ExceptionMapper getExceptionMapper() {
+        return exceptionMapper;
     }
 
     public synchronized void sendResponse(String jsonResponse) {

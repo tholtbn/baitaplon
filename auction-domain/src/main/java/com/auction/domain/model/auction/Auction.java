@@ -7,8 +7,9 @@ import com.auction.domain.exception.InvalidBidException;
 import com.auction.domain.exception.ValidationException;
 import com.auction.domain.model.Entity;
 import com.auction.domain.model.Guard;
-import com.auction.domain.rule.AuctionStateMachine;
 import com.auction.domain.rule.AntiSnipingPolicy;
+import com.auction.domain.rule.AuctionStateMachine;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -16,7 +17,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-
 
 /**
  * Phiên đấu giá: giữ giá hiện tại, người dẫn đầu, lịch sử bid và trạng thái.
@@ -185,6 +185,10 @@ public class Auction extends Entity {
         return endTime;
     }
 
+    public AntiSnipingPolicy getAntiSnipingPolicy() {
+        return antiSniping;
+    }
+
     public AuctionStatus getStatus() {
         return status;
     }
@@ -208,6 +212,7 @@ public class Auction extends Entity {
     public List<BidTransaction> getBids() {
         return Collections.unmodifiableList(bids);
     }
+
     public static Auction restore(
             String id,
             String itemId,

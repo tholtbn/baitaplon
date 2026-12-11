@@ -1,6 +1,7 @@
 package com.auction.server.handler;
 
 import com.auction.server.network.ClientSession;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.math.BigDecimal;
@@ -15,20 +16,10 @@ public class ItemHandler {
 
     public JsonObject handleCreateItem(JsonObject req, ClientSession session) {
         String sellerId = requireAuthenticatedUserId(session);
-        if (req == null || !req.has("name") || !req.has("startingPrice") || !req.has("type")) {
-            throw new IllegalArgumentException("name, startingPrice, and type are required");
-        }
-
-        String name = req.get("name").getAsString().trim();
-        String description = (req.has("description") && !req.get("description").isJsonNull())
-                ? req.get("description").getAsString()
-                : "";
-        BigDecimal startingPrice = req.get("startingPrice").getAsBigDecimal();
-        String type = req.get("type").getAsString().trim();
-
-        if (name.isEmpty() || type.isEmpty() || startingPrice.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("Invalid item fields");
-        }
+        String name = requireNonBlankString(req, "name");
+        String type = requireNonBlankString(req, "type");
+        BigDecimal startingPrice = requirePositiveAmount(req, "startingPrice");
+        String description = optionalString(req, "description", "");
 
         // TODO: Gọi ItemService tạo item, ví dụ:
         // var item = ((ItemService) itemService).createItem(sellerId, name, description, startingPrice, type);
@@ -43,10 +34,58 @@ public class ItemHandler {
     }
 
     private String requireAuthenticatedUserId(ClientSession session) {
+        if (session == null) {
+            throw new IllegalArgumentException("Session is required");
+        }
         String userId = session.getUserId();
         if (userId == null || userId.isBlank()) {
             throw new IllegalStateException("Session is not authenticated");
         }
         return userId;
+    }
+
+    private String requireNonBlankString(JsonObject req, String field) {
+        if (req == null || !req.has(field)) {
+            throw new IllegalArgumentException(field + " is required");
+        }
+        JsonElement el = req.get(field);
+        if (el == null || el.isJsonNull() || !el.isJsonPrimitive()) {
+            throw new IllegalArgumentException(field + " must be a string");
+        }
+        String value = el.getAsString().trim();
+        if (value.isEmpty()) {
+            throw new IllegalArgumentException(field + " must not be blank");
+        }
+        return value;
+    }
+
+    private String optionalString(JsonObject req, String field, String defaultValue) {
+        if (req == null || !req.has(field)) {
+            return defaultValue;
+        }
+        JsonElement el = req.get(field);
+        if (el == null || el.isJsonNull() || !el.isJsonPrimitive()) {
+            return defaultValue;
+        }
+        return el.getAsString();
+    }
+
+    private BigDecimal requirePositiveAmount(JsonObject req, String field) {
+        if (req == null || !req.has(field)) {
+            throw new IllegalArgumentException(field + " is required");
+        }
+        JsonElement el = req.get(field);
+        if (el == null || el.isJsonNull() || !el.isJsonPrimitive()) {
+            throw new IllegalArgumentException(field + " must be a number");
+        }
+        try {
+            BigDecimal value = el.getAsBigDecimal();
+            if (value == null || value.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException(field + " must be greater than 0");
+            }
+            return value;
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException(field + " is not a valid number");
+        }
     }
 }

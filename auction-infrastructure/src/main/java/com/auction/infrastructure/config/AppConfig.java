@@ -33,7 +33,11 @@ public class AppConfig {
     private final InMemoryEventBus eventBus;
 
     private AppConfig() {
-        this.dataSourceProvider = DataSourceProvider.getInstance();
+        this(DataSourceProvider.getInstance());
+    }
+
+    public AppConfig(DataSourceProvider dataSourceProvider) {
+        this.dataSourceProvider = dataSourceProvider;
         this.schemaInitializer = new SchemaInitializer(this.dataSourceProvider);
         this.schemaInitializer.initialize();
 

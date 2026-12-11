@@ -56,6 +56,22 @@ public class ItemDao extends BaseDao {
         });
     }
 
+    public int upsert(ItemRow row) {
+        String sql = """
+                MERGE INTO items KEY(id)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """;
+        return executeUpdate(sql, stmt -> {
+            stmt.setString(1, row.id());
+            stmt.setString(2, row.sellerId());
+            stmt.setString(3, row.name());
+            stmt.setString(4, row.description());
+            stmt.setBigDecimal(5, row.startingPrice());
+            stmt.setString(6, row.type());
+            stmt.setString(7, row.status());
+        });
+    }
+
     public Optional<ItemRow> findById(String id) {
         String sql = """
                 SELECT id, seller_id, name, description, starting_price, type, status

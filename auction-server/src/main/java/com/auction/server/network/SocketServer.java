@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -30,14 +31,20 @@ public class SocketServer {
             CommandDispatcher dispatcher,
             ExceptionMapper exceptionMapper
     ) {
+        if (port < 0 || port > 65535) {
+            throw new IllegalArgumentException("Invalid port: " + port);
+        }
         this.port = port;
-        this.sessionRegistry = sessionRegistry;
+        this.sessionRegistry = Objects.requireNonNull(sessionRegistry, "sessionRegistry");
         this.dispatcher = dispatcher;
         this.exceptionMapper = exceptionMapper;
         this.threadPool = Executors.newCachedThreadPool();
     }
 
-    public void start() throws Exception {
+    public synchronized void start() throws Exception {
+        if (running) {
+            return;
+        }
         serverSocket = new ServerSocket(port);
         running = true;
         while (running) {
@@ -55,8 +62,7 @@ public class SocketServer {
     }
 
     protected ClientSession createSession(Socket clientSocket) {
-        ClientSession session = new ClientSession(clientSocket, sessionRegistry);
-        return session;
+        return new ClientSession(clientSocket, sessionRegistry, dispatcher, exceptionMapper);
     }
 
     public int getBoundPort() {
@@ -71,6 +77,6 @@ public class SocketServer {
             }
         } catch (IOException ignored) {
         }
-        threadPool.shutdown();
+        threadPool.shutdownNow();
     }
 }

@@ -5,8 +5,9 @@ import com.auction.infrastructure.persistence.DataSourceProvider;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 public class BidDao extends BaseDao {
@@ -16,43 +17,46 @@ public class BidDao extends BaseDao {
             String auctionId,
             String bidderId,
             BigDecimal amount,
-            Instant timestamp
+            Instant placedAt
     ) {}
 
     public BidDao(DataSourceProvider dataSourceProvider) {
         super(dataSourceProvider);
     }
 
-    public int insert(BidRow row) {
+    public int upsert(BidRow row) {
         String sql = """
-                INSERT INTO bids (id, auction_id, bidder_id, amount, timestamp)
-                VALUES (?, ?, ?, ?, ?)
+                MERGE INTO bids KEY(id) VALUES (?, ?, ?, ?, ?)
                 """;
         return executeUpdate(sql, stmt -> {
             stmt.setString(1, row.id());
             stmt.setString(2, row.auctionId());
             stmt.setString(3, row.bidderId());
             stmt.setBigDecimal(4, row.amount());
-            stmt.setTimestamp(5, Timestamp.from(row.timestamp()));
+            stmt.setObject(5, row.placedAt() != null ? OffsetDateTime.ofInstant(row.placedAt(), ZoneOffset.UTC) : null);
         });
     }
 
     public List<BidRow> findByAuctionId(String auctionId) {
         String sql = """
-                SELECT id, auction_id, bidder_id, amount, timestamp
-                FROM bids WHERE auction_id = ? ORDER BY timestamp ASC
+                SELECT id, auction_id, bidder_id, amount, placed_at
+                FROM bids WHERE auction_id = ? ORDER BY placed_at ASC
                 """;
         return queryList(sql, stmt -> stmt.setString(1, auctionId), this::mapRow);
     }
 
+    public int deleteByAuctionId(String auctionId) {
+        return executeUpdate("DELETE FROM bids WHERE auction_id = ?", stmt -> stmt.setString(1, auctionId));
+    }
+
     private BidRow mapRow(ResultSet rs) throws SQLException {
-        Timestamp ts = rs.getTimestamp("timestamp");
+        OffsetDateTime odt = rs.getObject("placed_at", OffsetDateTime.class);
         return new BidRow(
                 rs.getString("id"),
                 rs.getString("auction_id"),
                 rs.getString("bidder_id"),
                 rs.getBigDecimal("amount"),
-                ts != null ? ts.toInstant() : null
+                odt != null ? odt.toInstant() : null
         );
     }
 }

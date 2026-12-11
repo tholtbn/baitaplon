@@ -22,11 +22,8 @@ public class EventBroadcaster implements EventListener<DomainEvent> {
         }
 
         if (event instanceof BidPlacedEvent bEvent) {
-            String jsonPayload = toJsonPayload(bEvent);
-            broadcastToAuction(bEvent.auctionId(), jsonPayload);
+            broadcastToAuction(bEvent.auctionId(), toJsonPayload(bEvent));
         }
-        // Khi có thêm DomainEvent (ví dụ AuctionExtendedEvent, AuctionFinishedEvent),
-        // thêm nhánh else if tương tự tại đây và gọi broadcastToAuction(auctionId, payload).
     }
 
     public void broadcastToAuction(String auctionId, String jsonPayload) {

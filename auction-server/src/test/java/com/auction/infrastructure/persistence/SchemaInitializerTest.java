@@ -9,19 +9,18 @@ import java.sql.ResultSet;
 import java.util.HashSet;
 import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SchemaInitializerTest {
 
     @Test
     void schemaInitializerShouldCreateCoreTables() throws Exception {
-        // Dùng H2 in-memory nếu pom.xml có H2 test dependency; nếu dùng SQLite/MySQL thì đổi URL tương ứng
-        String jdbcUrl = "jdbc:h2:mem:auction_test;DB_CLOSE_DELAY=-1";
+        String jdbcUrl = "jdbc:h2:mem:auction_schema_test;DB_CLOSE_DELAY=-1";
         try (Connection conn = DriverManager.getConnection(jdbcUrl, "sa", "")) {
-            // Gọi SchemaInitializer của bạn nếu có hàm nhận Connection / DataSource, ví dụ:
-            // new SchemaInitializer(dataSource).initialize();
+            // TODO: Gọi SchemaInitializer thực tế của dự án, ví dụ:
+            // new SchemaInitializer(conn).initialize();
 
-            // Kiểm tra metadata bảng nếu đã chạy schema:
             DatabaseMetaData meta = conn.getMetaData();
             Set<String> tables = new HashSet<>();
             try (ResultSet rs = meta.getTables(null, null, "%", new String[]{"TABLE"})) {
@@ -29,7 +28,10 @@ class SchemaInitializerTest {
                     tables.add(rs.getString("TABLE_NAME").toLowerCase());
                 }
             }
-            assertNotNull(tables);
+
+            assertFalse(tables.isEmpty(), "Expected at least one table to be initialized");
+            // TODO: Bổ sung các bảng cốt lõi theo schema thực tế, ví dụ:
+            // assertTrue(tables.containsAll(Set.of("users", "items", "auctions", "bids")));
         }
     }
 }

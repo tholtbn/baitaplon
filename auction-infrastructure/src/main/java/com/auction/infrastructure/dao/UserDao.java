@@ -28,6 +28,18 @@ public class UserDao extends BaseDao {
         });
     }
 
+    public int upsert(UserRow row) {
+        String sql = """
+                MERGE INTO users KEY(id) VALUES (?, ?, ?, ?)
+                """;
+        return executeUpdate(sql, stmt -> {
+            stmt.setString(1, row.id());
+            stmt.setString(2, row.username());
+            stmt.setString(3, row.passwordHash());
+            stmt.setString(4, row.role());
+        });
+    }
+
     public Optional<UserRow> findById(String id) {
         String sql = "SELECT id, username, password_hash, role FROM users WHERE id = ?";
         return queryOne(sql, stmt -> stmt.setString(1, id), this::mapRow);
@@ -41,6 +53,10 @@ public class UserDao extends BaseDao {
     public List<UserRow> findAll() {
         String sql = "SELECT id, username, password_hash, role FROM users";
         return queryList(sql, null, this::mapRow);
+    }
+
+    public int deleteById(String id) {
+        return executeUpdate("DELETE FROM users WHERE id = ?", stmt -> stmt.setString(1, id));
     }
 
     private UserRow mapRow(ResultSet rs) throws SQLException {

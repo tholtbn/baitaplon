@@ -3,13 +3,16 @@ package com.auction.infrastructure.repository;
 import com.auction.application.port.AuctionRepository;
 import com.auction.contract.vocab.AuctionStatus;
 import com.auction.domain.model.auction.Auction;
+import com.auction.domain.model.auction.BidTransaction;
+import com.auction.domain.rule.AntiSnipingPolicy;
 import com.auction.infrastructure.dao.AuctionDao;
 import com.auction.infrastructure.dao.AuctionDao.AuctionRow;
 import com.auction.infrastructure.dao.BidDao;
 import com.auction.infrastructure.dao.ItemDao;
-import com.auction.infrastructure.dao.ItemDao.ItemRow;
 
+import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 public class JdbcAuctionRepository implements AuctionRepository {
@@ -22,8 +25,8 @@ public class JdbcAuctionRepository implements AuctionRepository {
     }
 
     public JdbcAuctionRepository(AuctionDao auctionDao, BidDao bidDao, ItemDao itemDao) {
-        this.auctionDao = auctionDao;
-        this.bidDao = bidDao;
+        this.auctionDao = Objects.requireNonNull(auctionDao, "auctionDao");
+        this.bidDao = Objects.requireNonNull(bidDao, "bidDao");
         this.itemDao = itemDao;
     }
 
@@ -41,63 +44,101 @@ public class JdbcAuctionRepository implements AuctionRepository {
 
     @Override
     public List<Auction> findByStatus(AuctionStatus status) {
-        String statusName = status != null ? status.name() : null;
-        return auctionDao.findAll().stream()
-                .filter(r -> statusName != null && statusName.equals(r.status()))
+        if (status == null) {
+            return List.of();
+        }
+        return auctionDao.findByStatus(status.name()).stream()
                 .map(this::mapToDomain)
                 .toList();
     }
 
     @Override
     public List<Auction> findBySellerId(String sellerId) {
-        if (sellerId == null || itemDao == null) {
+        if (sellerId == null) {
             return List.of();
         }
-        return auctionDao.findAll().stream()
-                .filter(r -> itemDao.findById(r.itemId())
-                        .map(ItemRow::sellerId)
-                        .map(sellerId::equals)
-                        .orElse(false))
+        return auctionDao.findBySellerId(sellerId).stream()
                 .map(this::mapToDomain)
                 .toList();
     }
 
     @Override
     public void save(Auction auction) {
-        String leaderId = auction.getLeaderId().orElse(null);
+        AntiSnipingPolicy policy = auction.getAntiSnipingPolicy() != null
+                ? auction.getAntiSnipingPolicy()
+                : AntiSnipingPolicy.disabled();
+
         AuctionRow row = new AuctionRow(
                 auction.getId(),
                 auction.getItemId(),
-                auction.getStartTime(),
-                auction.getEndTime(),
+                auction.getSellerId(),
                 auction.getStartingPrice(),
                 auction.getCurrentPrice(),
-                leaderId,
-                auction.getStatus().name(),
-                0
+                auction.getLeaderId().orElse(null),
+                auction.getStartTime(),
+                auction.getEndTime(),
+                policy.window().toSeconds(),
+                policy.extension().toSeconds(),
+                auction.getStatus().name()
         );
-        if (auctionDao.findById(auction.getId()).isPresent()) {
-            auctionDao.updateState(row);
-        } else {
-            auctionDao.insert(row);
+        auctionDao.upsert(row);
+
+        for (BidTransaction bid : auction.getBids()) {
+            bidDao.upsert(new BidDao.BidRow(
+                    bid.getId(),
+                    auction.getId(),
+                    bid.getBidderId(),
+                    bid.getAmount(),
+                    bid.getPlacedAt()
+            ));
         }
     }
 
     @Override
     public void deleteById(String auctionId) {
-        auctionDao.findById(auctionId).ifPresent(r -> {
-            // Nếu cần xóa hẳn trong DB, bổ sung deleteById vào AuctionDao
-        });
+        if (auctionId == null) {
+            return;
+        }
+        bidDao.deleteByAuctionId(auctionId);
+        auctionDao.deleteById(auctionId);
     }
 
     public List<BidDao.BidRow> findBidsByAuctionId(String auctionId) {
         return bidDao.findByAuctionId(auctionId);
     }
 
-    protected Auction mapToDomain(AuctionRow row) {
-        // Khi Người 1 thêm Auction.restore(...), gọi khôi phục trạng thái đầy đủ từ row và danh sách bid tại đây
-        throw new UnsupportedOperationException(
-                "Cần Người 1 bổ sung Auction.restore(...) để khôi phục Auction từ DB cho auctionId=" + row.id()
+    public Optional<ItemDao> getItemDao() {
+        return Optional.ofNullable(itemDao);
+    }
+
+    protected Auction mapToDomain(AuctionRow r) {
+        List<BidTransaction> bids = bidDao.findByAuctionId(r.id()).stream()
+                .map(b -> new BidTransaction(
+                        b.id(),
+                        b.auctionId(),
+                        b.bidderId(),
+                        b.amount(),
+                        b.placedAt()
+                ))
+                .toList();
+
+        AntiSnipingPolicy policy = new AntiSnipingPolicy(
+                Duration.ofSeconds(r.snipingWindowSec()),
+                Duration.ofSeconds(r.snipingExtensionSec())
+        );
+
+        return Auction.restore(
+                r.id(),
+                r.itemId(),
+                r.sellerId(),
+                r.startingPrice(),
+                r.currentPrice(),
+                r.leaderId(),
+                r.startTime(),
+                r.endTime(),
+                policy,
+                AuctionStatus.valueOf(r.status()),
+                bids
         );
     }
 }

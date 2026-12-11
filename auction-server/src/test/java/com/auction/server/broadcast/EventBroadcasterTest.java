@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 import java.net.Socket;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -17,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class EventBroadcasterTest {
 
     static class RecordingSession extends ClientSession {
-        final List<String> receivedMessages = new ArrayList<>();
+        final List<String> receivedMessages = Collections.synchronizedList(new ArrayList<>());
 
         RecordingSession(SessionRegistry registry) {
             super(new Socket(), registry);
@@ -61,6 +62,8 @@ class EventBroadcasterTest {
         assertTrue(payload.contains("\"auctionId\":\"auction-100\""));
         assertTrue(payload.contains("\"currentPrice\":250.50"));
         assertTrue(payload.contains("\"leaderId\":\"user-9\""));
+        assertTrue(payload.contains("\"endTime\":\"2026-12-08T13:00:00Z\""));
+        assertTrue(payload.contains("\"occurredAt\":\"2026-12-08T12:55:00Z\""));
 
         assertTrue(otherSession.receivedMessages.isEmpty());
     }

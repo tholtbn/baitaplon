@@ -18,11 +18,17 @@ public class JdbcUserRepository implements UserRepository {
 
     @Override
     public Optional<User> findById(String userId) {
+        if (userId == null) {
+            return Optional.empty();
+        }
         return userDao.findById(userId).map(this::mapToDomain);
     }
 
     @Override
     public Optional<User> findByUsername(String username) {
+        if (username == null) {
+            return Optional.empty();
+        }
         return userDao.findByUsername(username).map(this::mapToDomain);
     }
 
@@ -35,6 +41,9 @@ public class JdbcUserRepository implements UserRepository {
 
     @Override
     public void save(User user) {
+        if (user == null) {
+            return;
+        }
         String roleName = user.getRole() != null ? user.getRole().name() : Role.BIDDER.name();
         UserRow row = new UserRow(
                 user.getId(),
@@ -42,16 +51,28 @@ public class JdbcUserRepository implements UserRepository {
                 user.getPasswordHash(),
                 roleName
         );
-        userDao.insert(row);
+        userDao.upsert(row);
     }
 
     protected User mapToDomain(UserRow row) {
         String email = row.username() + "@local.invalid";
+        Role resolvedRole = parseRole(row.role());
         return new User(row.id(), row.username(), row.passwordHash(), email) {
             @Override
             public Role getRole() {
-                return Role.valueOf(row.role());
+                return resolvedRole;
             }
         };
+    }
+
+    private Role parseRole(String roleValue) {
+        if (roleValue == null || roleValue.isBlank()) {
+            return Role.BIDDER;
+        }
+        try {
+            return Role.valueOf(roleValue.trim().toUpperCase());
+        } catch (IllegalArgumentException ex) {
+            return Role.BIDDER;
+        }
     }
 }

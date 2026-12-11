@@ -14,6 +14,9 @@ public class InMemoryTokenService implements TokenService {
     @Override
     public String issue(String userId) {
         String validUserId = Objects.requireNonNull(userId, "userId must not be null");
+        if (validUserId.isBlank()) {
+            throw new IllegalArgumentException("userId must not be blank");
+        }
         String token = UUID.randomUUID().toString();
         tokenToUserId.put(token, validUserId);
         return token;
@@ -32,5 +35,16 @@ public class InMemoryTokenService implements TokenService {
         if (token != null) {
             tokenToUserId.remove(token);
         }
+    }
+
+    public void revokeAllForUser(String userId) {
+        if (userId == null || userId.isBlank()) {
+            return;
+        }
+        tokenToUserId.values().removeIf(userId::equals);
+    }
+
+    public boolean isValid(String token) {
+        return userIdOf(token).isPresent();
     }
 }

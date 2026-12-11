@@ -2,6 +2,7 @@ package com.auction.server.handler;
 
 import com.auction.server.network.ClientSession;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.util.Objects;
@@ -23,13 +24,7 @@ public class AuctionHandler {
     }
 
     public JsonObject handleGetAuction(JsonObject req, ClientSession session) {
-        if (req == null || !req.has("auctionId")) {
-            throw new IllegalArgumentException("auctionId is required");
-        }
-        String auctionId = req.get("auctionId").getAsString().trim();
-        if (auctionId.isEmpty()) {
-            throw new IllegalArgumentException("auctionId must not be blank");
-        }
+        String auctionId = requireNonBlankString(req, "auctionId");
 
         // TODO: Gọi AuctionService lấy chi tiết phiên đấu giá, ví dụ:
         // var detail = ((AuctionService) auctionService).getAuction(auctionId);
@@ -37,5 +32,20 @@ public class AuctionHandler {
         JsonObject data = new JsonObject();
         data.addProperty("auctionId", auctionId);
         return data;
+    }
+
+    private String requireNonBlankString(JsonObject req, String field) {
+        if (req == null || !req.has(field)) {
+            throw new IllegalArgumentException(field + " is required");
+        }
+        JsonElement el = req.get(field);
+        if (el == null || el.isJsonNull() || !el.isJsonPrimitive()) {
+            throw new IllegalArgumentException(field + " must be a string");
+        }
+        String value = el.getAsString().trim();
+        if (value.isEmpty()) {
+            throw new IllegalArgumentException(field + " must not be blank");
+        }
+        return value;
     }
 }
