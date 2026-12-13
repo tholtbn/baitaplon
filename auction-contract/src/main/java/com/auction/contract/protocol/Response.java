@@ -5,7 +5,7 @@ import com.auction.contract.vocab.ErrorCode;
 import com.fasterxml.jackson.databind.JsonNode;
 
 public record Response(String requestId, boolean success, JsonNode payload,
-                       ErrorCode error, String message) {
+                       ErrorCode error, String message) implements ServerMessage {
 
     public static Response ok(String requestId, Object payload) {
         JsonNode node = payload == null ? null : Json.mapper().valueToTree(payload);

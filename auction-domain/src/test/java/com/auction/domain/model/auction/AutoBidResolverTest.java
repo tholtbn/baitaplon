@@ -59,4 +59,51 @@ class AutoBidResolverTest {
 
         assertThat(AutoBidResolver.resolve(auction, List.of(a), NOW)).isEmpty();
     }
+
+    @Test
+    void wideRangeStillGoesToHigherMaxBidWithBoundedHistory() {
+        Auction auction = runningAuction();
+        AutoBid a = auto("A", "100000", "1", "2026-01-01T19:10:00Z");
+        AutoBid b = auto("B", "90000", "1", "2026-01-01T19:20:00Z");
+
+        List<BidTransaction> placed = AutoBidResolver.resolve(auction, List.of(a, b), NOW);
+
+        assertThat(auction.getLeaderId()).contains("A");
+        assertThat(auction.getCurrentPrice()).isEqualByComparingTo("90000");
+        assertThat(placed.size()).isLessThanOrEqualTo(AutoBidResolver.MAX_VISIBLE_STEPS + 1);
+    }
+
+    @Test
+    void shortenedHistoryEndsInTheSameStateAsBidByBidResolution() {
+        Auction stepByStep = runningAuction();
+        Auction shortened = runningAuction();
+        AutoBid a = auto("A", "200", "10", "2026-01-01T19:10:00Z");
+        AutoBid b = auto("B", "150", "5", "2026-01-01T19:20:00Z");
+
+        AutoBidResolver.resolve(stepByStep, List.of(a, b), NOW, Integer.MAX_VALUE);
+        AutoBidResolver.resolve(shortened, List.of(a, b), NOW, 2);
+
+        assertThat(shortened.getLeaderId()).isEqualTo(stepByStep.getLeaderId());
+        assertThat(shortened.getCurrentPrice()).isEqualByComparingTo(stepByStep.getCurrentPrice());
+    }
+
+    @Test
+    void equalMaxBidGoesToTheEarlierRegistration() {
+        Auction auction = runningAuction();
+        AutoBid early = auto("A", "100000", "1", "2026-01-01T19:10:00Z");
+        AutoBid late = auto("B", "100000", "1", "2026-01-01T19:20:00Z");
+
+        AutoBidResolver.resolve(auction, List.of(late, early), NOW);
+
+        assertThat(auction.getLeaderId()).contains("A");
+        assertThat(auction.getCurrentPrice()).isEqualByComparingTo("100000");
+    }
+
+    @Test
+    void sellerAutoBidIsIgnored() {
+        Auction auction = runningAuction();
+        AutoBid seller = auto("seller", "500", "10", "2026-01-01T19:10:00Z");
+
+        assertThat(AutoBidResolver.resolve(auction, List.of(seller), NOW)).isEmpty();
+    }
 }
