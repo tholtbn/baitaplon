@@ -60,11 +60,56 @@
                             <Label text="Giá khởi điểm (VNĐ):"/>
                             <TextField fx:id="txtStartingPrice" promptText="VD: 25000000"/>
 
-                            <Label text="Mô tả chi tiết:"/>
-                            <TextArea fx:id="txtDescription" prefRowCount="3" wrapText="true" promptText="Tình trạng, phụ kiện đi kèm..."/>
+                            <Label text="Tình trạng:"/>
+                            <ComboBox fx:id="cbCondition" maxWidth="Infinity" promptText="Chọn tình trạng"/>
 
-                            <Label text="Thông tin riêng theo loại (điền giá trị sau dấu =, không sửa phần bên trái):" wrapText="true"/>
-                            <TextArea fx:id="txtAttributes" prefRowCount="4" wrapText="true" promptText="brand=Apple&#10;warrantyMonths=12"/>
+                            <!-- Thông số riêng theo loại: chỉ hiện khung của loại đang chọn -->
+                            <VBox fx:id="boxElectronics" spacing="6" style="-fx-background-color: #f1f5f9; -fx-padding: 10; -fx-background-radius: 6;">
+                                <Label text="Thông số đồ điện tử" style="-fx-font-weight: bold;"/>
+                                <GridPane hgap="8" vgap="6">
+                                    <columnConstraints>
+                                        <ColumnConstraints minWidth="130"/>
+                                        <ColumnConstraints hgrow="ALWAYS"/>
+                                    </columnConstraints>
+                                    <Label text="Hãng sản xuất:" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+                                    <TextField fx:id="txtBrand" promptText="VD: Apple, Samsung" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+                                    <Label text="Bảo hành (tháng):" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
+                                    <TextField fx:id="txtWarrantyMonths" promptText="VD: 12" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+                                </GridPane>
+                            </VBox>
+                            <VBox fx:id="boxArt" spacing="6" style="-fx-background-color: #f1f5f9; -fx-padding: 10; -fx-background-radius: 6;">
+                                <Label text="Thông số tác phẩm nghệ thuật" style="-fx-font-weight: bold;"/>
+                                <GridPane hgap="8" vgap="6">
+                                    <columnConstraints>
+                                        <ColumnConstraints minWidth="130"/>
+                                        <ColumnConstraints hgrow="ALWAYS"/>
+                                    </columnConstraints>
+                                    <Label text="Tác giả:" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+                                    <TextField fx:id="txtArtist" promptText="VD: Bùi Xuân Phái" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+                                    <Label text="Năm sáng tác:" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
+                                    <TextField fx:id="txtCreationYear" promptText="VD: 1970" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+                                </GridPane>
+                            </VBox>
+                            <VBox fx:id="boxVehicle" spacing="6" style="-fx-background-color: #f1f5f9; -fx-padding: 10; -fx-background-radius: 6;">
+                                <Label text="Thông số xe" style="-fx-font-weight: bold;"/>
+                                <GridPane hgap="8" vgap="6">
+                                    <columnConstraints>
+                                        <ColumnConstraints minWidth="130"/>
+                                        <ColumnConstraints hgrow="ALWAYS"/>
+                                    </columnConstraints>
+                                    <Label text="Hãng xe:" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+                                    <TextField fx:id="txtMake" promptText="VD: Toyota" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+                                    <Label text="Dòng xe:" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
+                                    <TextField fx:id="txtVehicleModel" promptText="VD: Vios" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+                                    <Label text="Năm sản xuất:" GridPane.rowIndex="2" GridPane.columnIndex="0"/>
+                                    <TextField fx:id="txtManufactureYear" promptText="VD: 2020" GridPane.rowIndex="2" GridPane.columnIndex="1"/>
+                                </GridPane>
+                            </VBox>
+                            <Label fx:id="lblTypeLockedHint" visible="false" managed="false" wrapText="true" style="-fx-text-fill: #64748b;"
+                                   text="Đang sửa sản phẩm đã tạo: loại và thông số riêng không đổi được. Muốn đổi, bấm &quot;Xóa trắng form&quot; rồi tạo sản phẩm mới."/>
+
+                            <Label text="Thông tin khác (phụ kiện, bảo hành hãng, ghi chú...):" wrapText="true"/>
+                            <TextArea fx:id="txtDescription" prefRowCount="3" wrapText="true" promptText="VD: Đủ hộp, sạc zin, còn bảo hành chính hãng đến 12/2027"/>
 
                             <HBox spacing="10">
                                 <Button text="Tạo mới sản phẩm" onAction="#handleCreateItem" styleClass="primary-btn"/>

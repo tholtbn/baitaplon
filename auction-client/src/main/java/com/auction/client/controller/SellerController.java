@@ -1,5 +1,6 @@
 package com.auction.client.controller;
 
+import com.auction.client.model.ItemForm;
 import com.auction.client.model.SessionContext;
 import com.auction.client.service.AuctionApi;
 import com.auction.client.service.ItemApi;
@@ -10,14 +11,12 @@ import com.auction.contract.dto.AuctionDto;
 import com.auction.contract.dto.ItemDto;
 import com.auction.contract.dto.UserDto;
 import com.auction.contract.vocab.ItemType;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -30,18 +29,10 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
 public class SellerController {
-
-    /**
-     * Thuộc tính bắt buộc của từng loại sản phẩm (tên khóa phải khớp ItemFactory ở server), kèm
-     * diễn giải tiếng Việt để báo lỗi dễ hiểu.
-     */
-    private static final Map<ItemType, Map<String, String>> REQUIRED_ATTRIBUTES = Map.of(
-            ItemType.ELECTRONICS, orderedMap("brand", "hãng sản xuất", "warrantyMonths", "số tháng bảo hành"),
-            ItemType.ART, orderedMap("artist", "tác giả", "creationYear", "năm sáng tác"),
-            ItemType.VEHICLE, orderedMap("make", "hãng xe", "model", "dòng xe", "manufactureYear", "năm sản xuất"));
 
     @FXML private Label lblUserInfo;
 
@@ -56,8 +47,22 @@ public class SellerController {
     @FXML private TextField txtItemName;
     @FXML private TextField txtStartingPrice;
     @FXML private TextArea txtDescription;
-    @FXML private TextArea txtAttributes;
+    @FXML private ComboBox<String> cbCondition;
+    @FXML private Label lblItemFormTitle;
+    @FXML private Label lblTypeLockedHint;
     @FXML private Label lblItemStatus;
+
+    // Thông số riêng theo loại sản phẩm (mỗi loại một khung, chỉ hiện khung của loại đang chọn)
+    @FXML private VBox boxElectronics;
+    @FXML private TextField txtBrand;
+    @FXML private TextField txtWarrantyMonths;
+    @FXML private VBox boxArt;
+    @FXML private TextField txtArtist;
+    @FXML private TextField txtCreationYear;
+    @FXML private VBox boxVehicle;
+    @FXML private TextField txtMake;
+    @FXML private TextField txtVehicleModel;
+    @FXML private TextField txtManufactureYear;
 
     // Tab 2: Phiên đấu giá
     @FXML private TableView<AuctionDto> tblAuctions;
@@ -90,11 +95,13 @@ public class SellerController {
         }
 
         cbItemType.setItems(FXCollections.observableArrayList(ItemType.values()));
-        // Đổi loại sản phẩm → điền sẵn các thuộc tính bắt buộc của loại đó để người bán chỉ việc nhập giá trị.
-        cbItemType.valueProperty().addListener((obs, oldType, newType) -> applyAttributeTemplate(newType));
+        // Đổi loại sản phẩm → chỉ hiện khung thông số của loại đó
+        cbItemType.valueProperty().addListener((obs, oldType, newType) -> showFieldsFor(newType));
+        cbCondition.setItems(FXCollections.observableArrayList(ItemForm.CONDITIONS));
         if (!cbItemType.getItems().isEmpty()) {
             cbItemType.getSelectionModel().selectFirst();
         }
+        showFieldsFor(cbItemType.getValue());
 
         // Bảng sản phẩm
         colItemId.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().id()));
@@ -160,95 +167,67 @@ public class SellerController {
         cbItemType.setValue(item.type());
         txtItemName.setText(item.name());
         txtStartingPrice.setText(item.startingPrice().toPlainString());
-        txtDescription.setText(item.description());
-        if (item.attributes() != null && !item.attributes().isEmpty()) {
-            String lines = item.attributes().entrySet().stream()
-                    .map(e -> e.getKey() + "=" + e.getValue())
-                    .collect(Collectors.joining("\n"));
-            txtAttributes.setText(lines);
-        } else {
-            txtAttributes.clear();
-        }
-    }
+        String[] description = ItemForm.splitDescription(item.description());
+        cbCondition.setValue(description[0]);
+        txtDescription.setText(description[1]);
 
-    private Map<String, String> parseAttributes(String raw) {
-        Map<String, String> map = new LinkedHashMap<>();
-        if (raw == null || raw.isBlank()) {
-            return map;
-        }
-        for (String line : raw.split("\\R")) {
-            int idx = line.indexOf('=');
-            if (idx > 0) {
-                String k = line.substring(0, idx).trim();
-                String v = line.substring(idx + 1).trim();
-                if (!k.isEmpty()) {
-                    map.put(k, v);
-                }
-            }
-        }
-        return map;
+        Map<String, String> attrs = item.attributes() == null ? Map.of() : item.attributes();
+        attributeFields().forEach((key, field) -> field.setText(attrs.getOrDefault(key, "")));
+
+        // Server chỉ cho sửa tên, mô tả, giá; loại và thông số riêng cố định sau khi tạo.
+        setEditingExistingItem(true);
+        lblItemFormTitle.setText("Sửa sản phẩm: " + item.name());
     }
 
     @FXML
     private void handleCreateItem() {
-        try {
-            ItemType type = cbItemType.getValue();
-            String name = txtItemName.getText().trim();
-            String desc = txtDescription.getText().trim();
-            BigDecimal price = new BigDecimal(txtStartingPrice.getText().trim());
-            Map<String, String> attrs = parseAttributes(txtAttributes.getText());
-            if (!checkRequiredAttributes(type, attrs)) {
-                return;
-            }
-
-            itemApi.createItem(type, name, desc, price, attrs)
-                    .thenAccept(created -> FxThread.run(() -> {
-                        lblItemStatus.setText("Đã tạo sản phẩm: " + created.name());
-                        handleClearItemForm();
-                        handleRefresh();
-                    }))
-                    .exceptionally(ex -> {
-                        ErrorMessages.showAlert("Lỗi tạo sản phẩm", ex);
-                        return null;
-                    });
-        } catch (NumberFormatException e) {
-            lblItemStatus.setText("Giá khởi điểm phải là số hợp lệ.");
+        ItemType type = cbItemType.getValue();
+        Map<String, String> attrs = collectAttributes(type);
+        if (!checkForm(type, attrs)) {
+            return;
         }
+        itemApi.createItem(type, txtItemName.getText().trim(), currentDescription(),
+                        ItemForm.parseMoney(txtStartingPrice.getText()), attrs)
+                .thenAccept(created -> FxThread.run(() -> {
+                    handleClearItemForm();
+                    showItemMessage("Đã tạo sản phẩm: " + created.name(), false);
+                    handleRefresh();
+                }))
+                .exceptionally(ex -> {
+                    FxThread.run(() -> showItemMessage(ErrorMessages.from(ex), true));
+                    return null;
+                });
     }
 
     @FXML
     private void handleUpdateItem() {
         ItemDto selected = tblItems.getSelectionModel().getSelectedItem();
         if (selected == null) {
-            lblItemStatus.setText("Vui lòng chọn một sản phẩm trong bảng để cập nhật.");
+            showItemMessage("Vui lòng chọn một sản phẩm trong bảng để cập nhật.", true);
             return;
         }
-        try {
-            ItemType type = cbItemType.getValue();
-            String name = txtItemName.getText().trim();
-            String desc = txtDescription.getText().trim();
-            BigDecimal price = new BigDecimal(txtStartingPrice.getText().trim());
-            Map<String, String> attrs = parseAttributes(txtAttributes.getText());
-
-            itemApi.updateItem(selected.id(), type, name, desc, price, attrs)
-                    .thenAccept(updated -> FxThread.run(() -> {
-                        lblItemStatus.setText("Đã cập nhật sản phẩm: " + updated.name());
-                        handleRefresh();
-                    }))
-                    .exceptionally(ex -> {
-                        ErrorMessages.showAlert("Lỗi cập nhật sản phẩm", ex);
-                        return null;
-                    });
-        } catch (NumberFormatException e) {
-            lblItemStatus.setText("Giá khởi điểm phải là số hợp lệ.");
+        ItemType type = selected.type();
+        Map<String, String> attrs = collectAttributes(type);
+        if (!checkForm(type, attrs)) {
+            return;
         }
+        itemApi.updateItem(selected.id(), type, txtItemName.getText().trim(), currentDescription(),
+                        ItemForm.parseMoney(txtStartingPrice.getText()), attrs)
+                .thenAccept(updated -> FxThread.run(() -> {
+                    showItemMessage("Đã cập nhật sản phẩm: " + updated.name(), false);
+                    handleRefresh();
+                }))
+                .exceptionally(ex -> {
+                    FxThread.run(() -> showItemMessage(ErrorMessages.from(ex), true));
+                    return null;
+                });
     }
 
     @FXML
     private void handleDeleteItem() {
         ItemDto selected = tblItems.getSelectionModel().getSelectedItem();
         if (selected == null) {
-            lblItemStatus.setText("Vui lòng chọn sản phẩm cần xóa.");
+            showItemMessage("Vui lòng chọn sản phẩm cần xóa.", true);
             return;
         }
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
@@ -258,7 +237,7 @@ public class SellerController {
             if (btn == ButtonType.YES) {
                 itemApi.deleteItem(selected.id())
                         .thenAccept(v -> FxThread.run(() -> {
-                            lblItemStatus.setText("Đã xóa sản phẩm.");
+                            showItemMessage("Đã xóa sản phẩm.", false);
                             handleClearItemForm();
                             handleRefresh();
                         }))
@@ -276,51 +255,69 @@ public class SellerController {
         txtItemName.clear();
         txtStartingPrice.clear();
         txtDescription.clear();
-        txtAttributes.clear();
-        applyAttributeTemplate(cbItemType.getValue());
+        cbCondition.setValue(null);
+        attributeFields().values().forEach(TextField::clear);
+        setEditingExistingItem(false);
+        lblItemFormTitle.setText("Thêm sản phẩm mới");
     }
 
-    /**
-     * Điền khung "khóa=" cho các thuộc tính bắt buộc của loại sản phẩm. Chỉ ghi đè khi ô đang trống
-     * hoặc chỉ chứa khung của loại khác, để không xóa mất nội dung người bán đã nhập.
-     */
-    private void applyAttributeTemplate(ItemType type) {
-        if (type == null) {
-            return;
-        }
-        Map<String, String> current = parseAttributes(txtAttributes.getText());
-        boolean onlyEmptyTemplate = current.values().stream().allMatch(String::isBlank);
-        if (txtAttributes.getText() == null || txtAttributes.getText().isBlank() || onlyEmptyTemplate) {
-            String template = REQUIRED_ATTRIBUTES.getOrDefault(type, Map.of()).keySet().stream()
-                    .map(key -> key + "=")
-                    .collect(Collectors.joining("\n"));
-            txtAttributes.setText(template);
-        }
+    /** Ô nhập của từng thông số, theo khóa mà server dùng (brand, warrantyMonths...). */
+    private Map<String, TextField> attributeFields() {
+        Map<String, TextField> fields = new LinkedHashMap<>();
+        fields.put("brand", txtBrand);
+        fields.put("warrantyMonths", txtWarrantyMonths);
+        fields.put("artist", txtArtist);
+        fields.put("creationYear", txtCreationYear);
+        fields.put("make", txtMake);
+        fields.put("model", txtVehicleModel);
+        fields.put("manufactureYear", txtManufactureYear);
+        return fields;
     }
 
-    /** Báo ngay ở client nếu thiếu thuộc tính bắt buộc, thay vì gửi lên rồi nhận lỗi tiếng Anh. */
-    private boolean checkRequiredAttributes(ItemType type, Map<String, String> attrs) {
-        if (type == null) {
-            lblItemStatus.setText("Vui lòng chọn loại sản phẩm.");
-            return false;
-        }
-        List<String> missing = REQUIRED_ATTRIBUTES.getOrDefault(type, Map.of()).entrySet().stream()
-                .filter(e -> attrs.getOrDefault(e.getKey(), "").isBlank())
-                .map(e -> e.getKey() + " (" + e.getValue() + ")")
-                .toList();
-        if (!missing.isEmpty()) {
-            lblItemStatus.setText("Thiếu thông tin cho loại " + type + ": " + String.join(", ", missing));
+    private void showFieldsFor(ItemType type) {
+        show(boxElectronics, type == ItemType.ELECTRONICS);
+        show(boxArt, type == ItemType.ART);
+        show(boxVehicle, type == ItemType.VEHICLE);
+    }
+
+    private static void show(VBox box, boolean visible) {
+        box.setVisible(visible);
+        box.setManaged(visible);
+    }
+
+    private void setEditingExistingItem(boolean editing) {
+        cbItemType.setDisable(editing);
+        attributeFields().values().forEach(field -> field.setDisable(editing));
+        lblTypeLockedHint.setVisible(editing);
+        lblTypeLockedHint.setManaged(editing);
+    }
+
+    private Map<String, String> collectAttributes(ItemType type) {
+        Map<String, String> raw = new LinkedHashMap<>();
+        attributeFields().forEach((key, field) -> raw.put(key, field.getText()));
+        return ItemForm.attributes(type, raw);
+    }
+
+    private String currentDescription() {
+        return ItemForm.composeDescription(cbCondition.getValue(), txtDescription.getText());
+    }
+
+    /** Kiểm tra form ở client; báo lỗi tiếng Việt ngay dưới form thay vì gửi lên server. */
+    private boolean checkForm(ItemType type, Map<String, String> attrs) {
+        List<String> errors = ItemForm.validate(type, txtItemName.getText(), txtStartingPrice.getText(),
+                cbCondition.getValue(), attrs);
+        if (!errors.isEmpty()) {
+            showItemMessage(String.join("\n", errors), true);
             return false;
         }
         return true;
     }
 
-    private static Map<String, String> orderedMap(String... keysAndLabels) {
-        Map<String, String> map = new LinkedHashMap<>();
-        for (int i = 0; i + 1 < keysAndLabels.length; i += 2) {
-            map.put(keysAndLabels[i], keysAndLabels[i + 1]);
-        }
-        return map;
+    private void showItemMessage(String message, boolean error) {
+        lblItemStatus.setStyle(error
+                ? "-fx-text-fill: #dc2626; -fx-font-weight: bold;"
+                : "-fx-text-fill: #16a34a; -fx-font-weight: bold;");
+        lblItemStatus.setText(message);
     }
 
     @FXML
