@@ -11,43 +11,42 @@
     </parent>
 
     <artifactId>auction-server</artifactId>
-
-    <properties>
-        <maven.compiler.source>21</maven.compiler.source>
-        <maven.compiler.target>21</maven.compiler.target>
-        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    </properties>
+    <name>Auction Server</name>
 
     <dependencies>
-        <!-- Module nội bộ của dự án -->
+        <!-- Nghiệp vụ (service, port) và giao thức (Request/Response/MessageCodec) -->
         <dependency>
             <groupId>com.auction</groupId>
             <artifactId>auction-application</artifactId>
-            <version>${project.version}</version>
         </dependency>
-
+        <!-- Cài đặt port: JDBC/H2, BCrypt, token. Chỉ server được truy cập database. -->
         <dependency>
             <groupId>com.auction</groupId>
             <artifactId>auction-infrastructure</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-
-        <!-- Gson cho ExceptionMapper và xử lý JSON -->
-        <dependency>
-            <groupId>com.google.code.gson</groupId>
-            <artifactId>gson</artifactId>
-            <version>2.11.0</version>
         </dependency>
         <dependency>
-            <groupId>org.testng</groupId>
-            <artifactId>testng</artifactId>
-            <version>RELEASE</version>
-            <scope>compile</scope>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
         </dependency>
         <dependency>
-            <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter</artifactId>
-            <scope>test</scope>
+            <groupId>ch.qos.logback</groupId>
+            <artifactId>logback-classic</artifactId>
+            <scope>runtime</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <!-- Chạy server: mvn -pl auction-server -am install -DskipTests
+                             mvn -pl auction-server exec:java -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.5.0</version>
+                <configuration>
+                    <mainClass>com.auction.server.ServerMain</mainClass>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 </project>

@@ -1,76 +1,80 @@
 package com.auction.server.handler;
 
+import com.auction.application.mapper.DtoMapper;
+import com.auction.application.service.AuthService;
+import com.auction.application.service.AutoBidService;
+import com.auction.application.service.BiddingService;
+import com.auction.contract.dto.AutoBidDto;
+import com.auction.contract.protocol.MessageType;
+import com.auction.contract.protocol.Request;
+import com.auction.contract.request.AuctionIdRequest;
+import com.auction.contract.request.PlaceBidRequest;
+import com.auction.contract.request.SetAutoBidRequest;
+import com.auction.domain.model.auction.AutoBid;
+import com.auction.domain.model.user.User;
+import com.auction.server.dispatch.CommandDispatcher;
 import com.auction.server.network.ClientSession;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 
-import java.math.BigDecimal;
-import java.time.Clock;
-import java.util.Objects;
+/**
+ * PLACE_BID, SET_AUTO_BID, REMOVE_AUTO_BID. Tính đúng khi nhiều người đặt giá cùng lúc do tầng
+ * application đảm bảo (khóa theo từng phiên); handler chỉ chuyển request vào service.
+ */
+public class BidHandler extends HandlerSupport {
 
-public class BidHandler {
-    private final Object biddingService; // Thay bằng BiddingService thật khi tầng application ổn định
-    private final Clock clock;
+    private final BiddingService biddingService;
+    private final AutoBidService autoBidService;
 
-    public BidHandler(Object biddingService, Clock clock) {
-        this.biddingService = Objects.requireNonNull(biddingService, "biddingService must not be null");
-        this.clock = Objects.requireNonNull(clock, "clock must not be null");
+    public BidHandler(
+        AuthService authService,
+        BiddingService biddingService,
+        AutoBidService autoBidService
+    ) {
+        super(authService);
+        this.biddingService = biddingService;
+        this.autoBidService = autoBidService;
     }
 
-    public JsonObject handlePlaceBid(JsonObject req, ClientSession session) {
-        if (session == null) {
-            throw new IllegalArgumentException("Session is required");
-        }
-        String bidderId = session.getUserId();
-        if (bidderId == null || bidderId.isBlank()) {
-            throw new IllegalStateException("Session is not authenticated");
-        }
-
-        String auctionId = requireNonBlankString(req, "auctionId");
-        BigDecimal amount = requirePositiveAmount(req, "amount");
-
-        // TODO: Gọi BiddingService đặt giá (dùng clock của server), ví dụ:
-        // var bidResult = ((BiddingService) biddingService).placeBid(auctionId, bidderId, amount, clock.instant());
-
-        JsonObject data = new JsonObject();
-        data.addProperty("auctionId", auctionId);
-        data.addProperty("bidderId", bidderId);
-        data.addProperty("amount", amount);
-        data.addProperty("timestamp", clock.instant().toString());
-        return data;
+    public void registerTo(CommandDispatcher dispatcher) {
+        dispatcher.register(MessageType.PLACE_BID, this::placeBid);
+        dispatcher.register(MessageType.SET_AUTO_BID, this::setAutoBid);
+        dispatcher.register(MessageType.REMOVE_AUTO_BID, this::removeAutoBid);
     }
 
-    private String requireNonBlankString(JsonObject req, String field) {
-        if (req == null || !req.has(field)) {
-            throw new IllegalArgumentException(field + " is required");
-        }
-        JsonElement el = req.get(field);
-        if (el == null || el.isJsonNull() || !el.isJsonPrimitive()) {
-            throw new IllegalArgumentException(field + " must be a string");
-        }
-        String value = el.getAsString().trim();
-        if (value.isEmpty()) {
-            throw new IllegalArgumentException(field + " must not be blank");
-        }
-        return value;
+    Object placeBid(Request request, ClientSession session) {
+        User user = currentUser(request, session);
+        PlaceBidRequest r = payload(request, PlaceBidRequest.class);
+        return DtoMapper.toBidDto(
+            biddingService.placeBid(
+                required(request, r.auctionId(), "auctionId"),
+                user,
+                required(request, r.amount(), "amount")
+            )
+        );
     }
 
-    private BigDecimal requirePositiveAmount(JsonObject req, String field) {
-        if (req == null || !req.has(field)) {
-            throw new IllegalArgumentException(field + " is required");
-        }
-        JsonElement el = req.get(field);
-        if (el == null || el.isJsonNull() || !el.isJsonPrimitive()) {
-            throw new IllegalArgumentException(field + " must be a number");
-        }
-        try {
-            BigDecimal value = el.getAsBigDecimal();
-            if (value == null || value.compareTo(BigDecimal.ZERO) <= 0) {
-                throw new IllegalArgumentException(field + " must be greater than 0");
-            }
-            return value;
-        } catch (NumberFormatException ex) {
-            throw new IllegalArgumentException(field + " is not a valid number");
-        }
+    Object setAutoBid(Request request, ClientSession session) {
+        User user = currentUser(request, session);
+        SetAutoBidRequest r = payload(request, SetAutoBidRequest.class);
+        String auctionId = required(request, r.auctionId(), "auctionId");
+        AutoBid autoBid = autoBidService.setAutoBid(
+            user,
+            auctionId,
+            required(request, r.maxBid(), "maxBid"),
+            required(request, r.increment(), "increment")
+        );
+        return new AutoBidDto(
+            auctionId,
+            autoBid.bidderId(),
+            autoBid.maxBid(),
+            autoBid.increment(),
+            autoBid.registeredAt()
+        );
+    }
+
+    Object removeAutoBid(Request request, ClientSession session) {
+        User user = currentUser(request, session);
+        AuctionIdRequest r = payload(request, AuctionIdRequest.class);
+        autoBidService.removeAutoBid(user, required(request, r.auctionId(), "auctionId"));
+        return null;
     }
 }

@@ -1,62 +1,73 @@
 package com.auction.infrastructure.dao;
 
-import com.auction.infrastructure.persistence.DataSourceProvider;
-
+import com.auction.infrastructure.persistence.Jdbc;
 import java.math.BigDecimal;
+import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
-public class BidDao extends BaseDao {
+/** Truy cập bảng {@code bids}. Bid chỉ được thêm, không bao giờ sửa. */
+public class BidDao {
 
+    /** Một dòng của bảng bids. */
     public record BidRow(
-            String id,
-            String auctionId,
-            String bidderId,
-            BigDecimal amount,
-            Instant placedAt
+        String id,
+        String auctionId,
+        String bidderId,
+        BigDecimal amount,
+        long placedAtMillis
     ) {}
 
-    public BidDao(DataSourceProvider dataSourceProvider) {
-        super(dataSourceProvider);
+    public List<BidRow> findByAuctionId(Connection c, String auctionId) throws SQLException {
+        return Jdbc.query(
+            c,
+            "SELECT id, auction_id, bidder_id, amount, placed_at FROM bids " +
+                // Cùng một phiên, mỗi bid được nhận đều cao hơn bid trước, nên sắp thêm theo
+                // amount giữ đúng thứ tự cả khi hai bid trùng mili-giây.
+                "WHERE auction_id = ? ORDER BY placed_at, amount",
+            BidDao::map,
+            auctionId
+        );
     }
 
-    public int upsert(BidRow row) {
-        String sql = """
-                MERGE INTO bids KEY(id) VALUES (?, ?, ?, ?, ?)
-                """;
-        return executeUpdate(sql, stmt -> {
-            stmt.setString(1, row.id());
-            stmt.setString(2, row.auctionId());
-            stmt.setString(3, row.bidderId());
-            stmt.setBigDecimal(4, row.amount());
-            stmt.setObject(5, row.placedAt() != null ? OffsetDateTime.ofInstant(row.placedAt(), ZoneOffset.UTC) : null);
-        });
+    public Set<String> findIdsByAuctionId(Connection c, String auctionId) throws SQLException {
+        return new HashSet<>(
+            Jdbc.query(
+                c,
+                "SELECT id FROM bids WHERE auction_id = ?",
+                rs -> rs.getString(1),
+                auctionId
+            )
+        );
     }
 
-    public List<BidRow> findByAuctionId(String auctionId) {
-        String sql = """
-                SELECT id, auction_id, bidder_id, amount, placed_at
-                FROM bids WHERE auction_id = ? ORDER BY placed_at ASC
-                """;
-        return queryList(sql, stmt -> stmt.setString(1, auctionId), this::mapRow);
+    public void insert(Connection c, BidRow row) throws SQLException {
+        Jdbc.update(
+            c,
+            "INSERT INTO bids (id, auction_id, bidder_id, amount, placed_at) " +
+                "VALUES (?, ?, ?, ?, ?)",
+            row.id(),
+            row.auctionId(),
+            row.bidderId(),
+            row.amount(),
+            row.placedAtMillis()
+        );
     }
 
-    public int deleteByAuctionId(String auctionId) {
-        return executeUpdate("DELETE FROM bids WHERE auction_id = ?", stmt -> stmt.setString(1, auctionId));
+    public void deleteByAuctionId(Connection c, String auctionId) throws SQLException {
+        Jdbc.update(c, "DELETE FROM bids WHERE auction_id = ?", auctionId);
     }
 
-    private BidRow mapRow(ResultSet rs) throws SQLException {
-        OffsetDateTime odt = rs.getObject("placed_at", OffsetDateTime.class);
+    private static BidRow map(ResultSet rs) throws SQLException {
         return new BidRow(
-                rs.getString("id"),
-                rs.getString("auction_id"),
-                rs.getString("bidder_id"),
-                rs.getBigDecimal("amount"),
-                odt != null ? odt.toInstant() : null
+            rs.getString("id"),
+            rs.getString("auction_id"),
+            rs.getString("bidder_id"),
+            rs.getBigDecimal("amount"),
+            rs.getLong("placed_at")
         );
     }
 }

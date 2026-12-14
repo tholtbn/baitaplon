@@ -1,73 +1,97 @@
 package com.auction.server.broadcast;
 
+import com.auction.application.event.AuctionCanceledEvent;
+import com.auction.application.event.AuctionExtendedEvent;
+import com.auction.application.event.AuctionFinishedEvent;
+import com.auction.application.event.AuctionStartedEvent;
 import com.auction.application.event.BidPlacedEvent;
 import com.auction.application.event.DomainEvent;
 import com.auction.application.event.EventListener;
+import com.auction.application.mapper.DtoMapper;
+import com.auction.contract.event.AuctionExtendedPayload;
+import com.auction.contract.event.AuctionFinishedPayload;
+import com.auction.contract.event.AuctionLifecyclePayload;
+import com.auction.contract.event.BidPlacedPayload;
+import com.auction.contract.protocol.EventType;
+import com.auction.contract.protocol.MessageCodec;
+import com.auction.contract.protocol.ServerEvent;
 import com.auction.server.network.ClientSession;
 import com.auction.server.network.SessionRegistry;
-
 import java.util.Set;
 
+/**
+ * Observer: nghe event nghiệp vụ trên event bus và đẩy {@link ServerEvent} qua socket tới mọi
+ * client đang theo dõi phiên đó. Không polling. Mỗi event mã hóa một lần; một client lỗi không làm
+ * ảnh hưởng client khác.
+ */
 public class EventBroadcaster implements EventListener<DomainEvent> {
-    private final SessionRegistry sessionRegistry;
 
-    public EventBroadcaster(SessionRegistry sessionRegistry) {
-        this.sessionRegistry = sessionRegistry;
+    private final SessionRegistry registry;
+
+    public EventBroadcaster(SessionRegistry registry) {
+        this.registry = registry;
     }
 
     @Override
     public void on(DomainEvent event) {
-        if (event == null || sessionRegistry == null) {
+        ServerEvent message = toServerEvent(event);
+        if (message == null) {
             return;
         }
-
-        if (event instanceof BidPlacedEvent bEvent) {
-            broadcastToAuction(bEvent.auctionId(), toJsonPayload(bEvent));
-        }
-    }
-
-    public void broadcastToAuction(String auctionId, String jsonPayload) {
-        if (auctionId == null || auctionId.isBlank() || jsonPayload == null) {
+        Set<ClientSession> subscribers = registry.subscribersOf(event.auctionId());
+        if (subscribers.isEmpty()) {
             return;
         }
-        Set<ClientSession> subscribers = sessionRegistry.getSubscribers(auctionId);
-        if (subscribers == null || subscribers.isEmpty()) {
-            return;
-        }
+        String line = MessageCodec.encode(message);
         for (ClientSession session : subscribers) {
-            if (session == null) {
-                continue;
-            }
-            try {
-                session.sendResponse(jsonPayload);
-            } catch (Exception ignored) {
-                // Tránh làm gián đoạn broadcast tới các client khác nếu một kết nối vừa đóng
-            }
+            session.sendLine(line); // sendLine tự đóng kết nối hỏng, không ném exception
         }
     }
 
-    private String toJsonPayload(BidPlacedEvent event) {
-        String leader = event.leaderId() != null ? "\"" + escapeJson(event.leaderId()) + "\"" : "null";
-        String endTime = event.endTime() != null ? "\"" + escapeJson(event.endTime().toString()) + "\"" : "null";
-        String occurredAt = event.occurredAt() != null ? "\"" + escapeJson(event.occurredAt().toString()) + "\"" : "null";
-        String currentPrice = event.currentPrice() != null ? event.currentPrice().toPlainString() : "null";
-
-        return "{"
-                + "\"type\":\"BID_PLACED\","
-                + "\"auctionId\":\"" + escapeJson(event.auctionId()) + "\","
-                + "\"currentPrice\":" + currentPrice + ","
-                + "\"leaderId\":" + leader + ","
-                + "\"endTime\":" + endTime + ","
-                + "\"occurredAt\":" + occurredAt
-                + "}";
-    }
-
-    private String escapeJson(String value) {
-        if (value == null) {
-            return "";
+    static ServerEvent toServerEvent(DomainEvent event) {
+        if (event instanceof BidPlacedEvent e) {
+            return ServerEvent.of(
+                EventType.BID_PLACED,
+                new BidPlacedPayload(
+                    e.auctionId(),
+                    DtoMapper.toBidDto(e.bid()),
+                    e.currentPrice(),
+                    e.leaderId(),
+                    e.endTime(),
+                    e.occurredAt()
+                )
+            );
+        } else if (event instanceof AuctionExtendedEvent e) {
+            return ServerEvent.of(
+                EventType.AUCTION_EXTENDED,
+                new AuctionExtendedPayload(
+                    e.auctionId(),
+                    e.previousEndTime(),
+                    e.newEndTime(),
+                    e.occurredAt()
+                )
+            );
+        } else if (event instanceof AuctionStartedEvent e) {
+            return ServerEvent.of(
+                EventType.AUCTION_STARTED,
+                new AuctionLifecyclePayload(e.auctionId(), e.occurredAt())
+            );
+        } else if (event instanceof AuctionFinishedEvent e) {
+            return ServerEvent.of(
+                EventType.AUCTION_FINISHED,
+                new AuctionFinishedPayload(
+                    e.auctionId(),
+                    e.winnerId(),
+                    e.finalPrice(),
+                    e.occurredAt()
+                )
+            );
+        } else if (event instanceof AuctionCanceledEvent e) {
+            return ServerEvent.of(
+                EventType.AUCTION_CANCELED,
+                new AuctionLifecyclePayload(e.auctionId(), e.occurredAt())
+            );
         }
-        return value
-                .replace("\\", "\\\\")
-                .replace("\"", "\\\"");
+        return null;
     }
 }
