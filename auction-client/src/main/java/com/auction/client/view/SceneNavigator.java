@@ -2,6 +2,7 @@ package com.auction.client.view;
 
 import com.auction.client.controller.AdminController;
 import com.auction.client.controller.AuctionDetailController;
+import com.auction.client.controller.BidderController;
 import com.auction.client.controller.SellerController;
 import com.auction.client.model.SessionContext;
 import com.auction.contract.dto.UserDto;
@@ -75,8 +76,17 @@ public final class SceneNavigator {
         switch (user.role()) {
             case SELLER -> showSellerDashboard();
             case ADMIN -> showAdminDashboard();
-            case BIDDER -> showAuctionDetail("1", SceneNavigator::showLogin);
+            case BIDDER -> showBidderDashboard();
         }
+    }
+
+    /** Màn hình chính của Bidder: danh sách phiên; chọn phiên để vào đấu giá, "Quay lại" về đây. */
+    public static void showBidderDashboard() {
+        navigate("/fxml/bidder-view.fxml", "Online Auction - Sàn Đấu Giá",
+                (BidderController ctrl) -> ctrl.setCallbacks(
+                        SceneNavigator::showLogin,
+                        auctionId -> showAuctionDetail(auctionId, SceneNavigator::showBidderDashboard)
+                ));
     }
 
     public static void showSellerDashboard() {

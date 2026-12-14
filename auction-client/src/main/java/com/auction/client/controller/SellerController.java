@@ -14,6 +14,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -32,6 +33,15 @@ import javafx.scene.control.TextField;
 import javafx.util.StringConverter;
 
 public class SellerController {
+
+    /**
+     * Thuộc tính bắt buộc của từng loại sản phẩm (tên khóa phải khớp ItemFactory ở server), kèm
+     * diễn giải tiếng Việt để báo lỗi dễ hiểu.
+     */
+    private static final Map<ItemType, Map<String, String>> REQUIRED_ATTRIBUTES = Map.of(
+            ItemType.ELECTRONICS, orderedMap("brand", "hãng sản xuất", "warrantyMonths", "số tháng bảo hành"),
+            ItemType.ART, orderedMap("artist", "tác giả", "creationYear", "năm sáng tác"),
+            ItemType.VEHICLE, orderedMap("make", "hãng xe", "model", "dòng xe", "manufactureYear", "năm sản xuất"));
 
     @FXML private Label lblUserInfo;
 
@@ -80,6 +90,8 @@ public class SellerController {
         }
 
         cbItemType.setItems(FXCollections.observableArrayList(ItemType.values()));
+        // Đổi loại sản phẩm → điền sẵn các thuộc tính bắt buộc của loại đó để người bán chỉ việc nhập giá trị.
+        cbItemType.valueProperty().addListener((obs, oldType, newType) -> applyAttributeTemplate(newType));
         if (!cbItemType.getItems().isEmpty()) {
             cbItemType.getSelectionModel().selectFirst();
         }
@@ -185,6 +197,9 @@ public class SellerController {
             String desc = txtDescription.getText().trim();
             BigDecimal price = new BigDecimal(txtStartingPrice.getText().trim());
             Map<String, String> attrs = parseAttributes(txtAttributes.getText());
+            if (!checkRequiredAttributes(type, attrs)) {
+                return;
+            }
 
             itemApi.createItem(type, name, desc, price, attrs)
                     .thenAccept(created -> FxThread.run(() -> {
@@ -262,6 +277,50 @@ public class SellerController {
         txtStartingPrice.clear();
         txtDescription.clear();
         txtAttributes.clear();
+        applyAttributeTemplate(cbItemType.getValue());
+    }
+
+    /**
+     * Điền khung "khóa=" cho các thuộc tính bắt buộc của loại sản phẩm. Chỉ ghi đè khi ô đang trống
+     * hoặc chỉ chứa khung của loại khác, để không xóa mất nội dung người bán đã nhập.
+     */
+    private void applyAttributeTemplate(ItemType type) {
+        if (type == null) {
+            return;
+        }
+        Map<String, String> current = parseAttributes(txtAttributes.getText());
+        boolean onlyEmptyTemplate = current.values().stream().allMatch(String::isBlank);
+        if (txtAttributes.getText() == null || txtAttributes.getText().isBlank() || onlyEmptyTemplate) {
+            String template = REQUIRED_ATTRIBUTES.getOrDefault(type, Map.of()).keySet().stream()
+                    .map(key -> key + "=")
+                    .collect(Collectors.joining("\n"));
+            txtAttributes.setText(template);
+        }
+    }
+
+    /** Báo ngay ở client nếu thiếu thuộc tính bắt buộc, thay vì gửi lên rồi nhận lỗi tiếng Anh. */
+    private boolean checkRequiredAttributes(ItemType type, Map<String, String> attrs) {
+        if (type == null) {
+            lblItemStatus.setText("Vui lòng chọn loại sản phẩm.");
+            return false;
+        }
+        List<String> missing = REQUIRED_ATTRIBUTES.getOrDefault(type, Map.of()).entrySet().stream()
+                .filter(e -> attrs.getOrDefault(e.getKey(), "").isBlank())
+                .map(e -> e.getKey() + " (" + e.getValue() + ")")
+                .toList();
+        if (!missing.isEmpty()) {
+            lblItemStatus.setText("Thiếu thông tin cho loại " + type + ": " + String.join(", ", missing));
+            return false;
+        }
+        return true;
+    }
+
+    private static Map<String, String> orderedMap(String... keysAndLabels) {
+        Map<String, String> map = new LinkedHashMap<>();
+        for (int i = 0; i + 1 < keysAndLabels.length; i += 2) {
+            map.put(keysAndLabels[i], keysAndLabels[i + 1]);
+        }
+        return map;
     }
 
     @FXML

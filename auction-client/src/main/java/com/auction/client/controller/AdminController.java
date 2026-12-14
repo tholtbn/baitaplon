@@ -69,7 +69,7 @@ public class AdminController {
 
         // Bộ lọc trạng thái phiên
         cbStatusFilter.setItems(FXCollections.observableArrayList(
-                "TẤT CẢ", "SCHEDULED", "RUNNING", "FINISHED", "CANCELED"
+                "TẤT CẢ", "OPEN", "RUNNING", "FINISHED", "PAID", "CANCELED"
         ));
         cbStatusFilter.getSelectionModel().selectFirst();
         cbStatusFilter.valueProperty().addListener((obs, oldVal, newVal) -> loadAuctionsByFilter());

@@ -63,8 +63,8 @@
                             <Label text="Mô tả chi tiết:"/>
                             <TextArea fx:id="txtDescription" prefRowCount="3" wrapText="true" promptText="Tình trạng, phụ kiện đi kèm..."/>
 
-                            <Label text="Thuộc tính mở rộng (mỗi dòng dạng Tên=Giá trị):"/>
-                            <TextArea fx:id="txtAttributes" prefRowCount="4" wrapText="true" promptText="Hãng=Apple&#10;RAM=16GB&#10;Tình trạng=Mới 99%"/>
+                            <Label text="Thông tin riêng theo loại (điền giá trị sau dấu =, không sửa phần bên trái):" wrapText="true"/>
+                            <TextArea fx:id="txtAttributes" prefRowCount="4" wrapText="true" promptText="brand=Apple&#10;warrantyMonths=12"/>
 
                             <HBox spacing="10">
                                 <Button text="Tạo mới sản phẩm" onAction="#handleCreateItem" styleClass="primary-btn"/>

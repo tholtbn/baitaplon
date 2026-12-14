@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<!-- Màn hình chính của BIDDER: danh sách phiên đấu giá trên sàn -->
+<BorderPane prefWidth="1050" prefHeight="680"
+            xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="com.auction.client.controller.BidderController">
+
+    <top>
+        <HBox alignment="CENTER_LEFT" spacing="12" style="-fx-background-color: #1e293b; -fx-padding: 12 20;">
+            <Button text="Đăng xuất" onAction="#handleLogout"/>
+            <Label text="Sàn Đấu Giá" style="-fx-text-fill: white; -fx-font-size: 18px; -fx-font-weight: bold;"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Button text="Làm mới" onAction="#handleRefresh"/>
+            <Label fx:id="lblUserInfo" style="-fx-text-fill: #cbd5e1;"/>
+        </HBox>
+    </top>
+
+    <center>
+        <VBox spacing="10">
+            <padding>
+                <Insets top="14" right="16" bottom="14" left="16"/>
+            </padding>
+
+            <HBox alignment="CENTER_LEFT" spacing="10">
+                <Label text="Các phiên đấu giá" style="-fx-font-size: 15px; -fx-font-weight: bold;"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Label text="Lọc trạng thái:"/>
+                <ComboBox fx:id="cbStatusFilter" prefWidth="170"/>
+            </HBox>
+
+            <TableView fx:id="tblAuctions" VBox.vgrow="ALWAYS">
+                <placeholder>
+                    <Label text="Chưa có phiên đấu giá nào."/>
+                </placeholder>
+                <columns>
+                    <TableColumn fx:id="colItem" text="Sản phẩm" prefWidth="250"/>
+                    <TableColumn fx:id="colType" text="Loại" prefWidth="110"/>
+                    <TableColumn fx:id="colStatus" text="Trạng thái" prefWidth="140"/>
+                    <TableColumn fx:id="colPrice" text="Giá hiện tại" prefWidth="160"/>
+                    <TableColumn fx:id="colBids" text="Số lượt đặt" prefWidth="100"/>
+                    <TableColumn fx:id="colEnd" text="Kết thúc lúc" prefWidth="180"/>
+                </columns>
+            </TableView>
+
+            <HBox alignment="CENTER_LEFT" spacing="10">
+                <Button text="Vào phiên đấu giá" onAction="#handleOpenDetail" styleClass="primary-btn"/>
+                <Label text="(hoặc nhấp đúp vào một dòng)" style="-fx-text-fill: #64748b;"/>
+                <Label fx:id="lblStatus" style="-fx-text-fill: #dc2626; -fx-font-weight: bold;"/>
+            </HBox>
+        </VBox>
+    </center>
+</BorderPane>

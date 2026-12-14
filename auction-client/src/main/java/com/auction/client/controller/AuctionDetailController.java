@@ -67,6 +67,7 @@ public class AuctionDetailController {
     @FXML private TextField txtIncrement;
     @FXML private Button btnSetAutoBid;
     @FXML private Button btnRemoveAutoBid;
+    @FXML private Label lblAutoBidError;
     @FXML private Label lblAutoBidStatus;
 
     @FXML private LineChart<Number, Number> priceChart;
@@ -285,30 +286,48 @@ public class AuctionDetailController {
 
     @FXML
     private void handleSetAutoBid() {
+        lblAutoBidError.setText("");
+        BigDecimal maxBid;
+        BigDecimal increment;
         try {
-            BigDecimal maxBid = new BigDecimal(txtMaxBid.getText().trim());
-            BigDecimal inc = new BigDecimal(txtIncrement.getText().trim());
-            auctionApi.setAutoBid(auctionId, maxBid, inc)
-                    .thenAccept(res -> FxThread.run(() ->
-                            lblAutoBidStatus.setText("Đã bật Auto-Bid tối đa " + Formats.money(res.maxBid()))))
-                    .exceptionally(ex -> {
-                        ErrorMessages.showAlert("Lỗi cài đặt Auto-Bid", ex);
-                        return null;
-                    });
+            maxBid = new BigDecimal(txtMaxBid.getText().trim());
+            increment = new BigDecimal(txtIncrement.getText().trim());
         } catch (NumberFormatException e) {
-            lblBidError.setText("Giá tối đa và bước giá phải là số hợp lệ.");
+            lblAutoBidError.setText("Giá tối đa và bước giá phải là số hợp lệ.");
+            return;
         }
-    }
-
-    @FXML
-    private void handleRemoveAutoBid() {
-        auctionApi.removeAutoBid(auctionId)
-                .thenAccept(v -> FxThread.run(() -> lblAutoBidStatus.setText("Đã hủy Auto-Bid.")))
+        if (maxBid.signum() <= 0 || increment.signum() <= 0) {
+            lblAutoBidError.setText("Giá tối đa và bước giá phải lớn hơn 0.");
+            return;
+        }
+        btnSetAutoBid.setDisable(true);
+        auctionApi.setAutoBid(auctionId, maxBid, increment)
+                .thenAccept(res -> FxThread.run(() -> {
+                    btnSetAutoBid.setDisable(false);
+                    lblAutoBidStatus.setText("Auto-Bid đang bật: tối đa " + Formats.money(res.maxBid())
+                            + ", mỗi lần +" + Formats.money(res.increment()));
+                }))
                 .exceptionally(ex -> {
-                    ErrorMessages.showAlert("Lỗi hủy Auto-Bid", ex);
+                    FxThread.run(() -> {
+                        btnSetAutoBid.setDisable(false);
+                        lblAutoBidError.setText(ErrorMessages.from(ex));
+                    });
                     return null;
                 });
     }
+
+
+    @FXML
+    private void handleRemoveAutoBid() {
+        lblAutoBidError.setText("");
+        auctionApi.removeAutoBid(auctionId)
+                .thenAccept(v -> FxThread.run(() -> lblAutoBidStatus.setText("Đã tắt Auto-Bid.")))
+                .exceptionally(ex -> {
+                    FxThread.run(() -> lblAutoBidError.setText(ErrorMessages.from(ex)));
+                    return null;
+                });
+    }
+
 
     @FXML
     private void handleBack() {

@@ -54,29 +54,46 @@
                         <Label fx:id="lblNotice" text="" wrapText="true" style="-fx-text-fill: #d97706; -fx-font-weight: bold;"/>
                     </VBox>
 
-                    <!-- Khung Đặt giá trực tiếp (Chỉ hiện với BIDDER) -->
-                    <VBox fx:id="boxBidControls" spacing="10" style="-fx-background-color: white; -fx-padding: 14; -fx-background-radius: 8;">
-                        <Label text="Đặt giá trực tiếp" style="-fx-font-size: 15px; -fx-font-weight: bold;"/>
-                        <HBox spacing="8">
-                            <TextField fx:id="txtBidAmount" promptText="Nhập số tiền đặt..." HBox.hgrow="ALWAYS"/>
-                            <Button fx:id="btnPlaceBid" text="Đặt giá" onAction="#handlePlaceBid" styleClass="primary-btn"/>
-                        </HBox>
-                        <Label fx:id="lblBidError" styleClass="error-label" wrapText="true"/>
+                    <!-- Khung đặt giá (chỉ hiện với BIDDER): 2 cách đặt giá tách thành 2 tab độc lập,
+                         mỗi tab có ô nhập, nút và thông báo lỗi riêng. -->
+                    <VBox fx:id="boxBidControls" spacing="6" style="-fx-background-color: white; -fx-padding: 10 14 14 14; -fx-background-radius: 8;">
+                        <TabPane tabClosingPolicy="UNAVAILABLE">
+                            <!-- TAB 1: ĐẶT GIÁ THỦ CÔNG -->
+                            <Tab text="Đặt giá thủ công">
+                                <VBox spacing="10" style="-fx-padding: 12 2 2 2;">
+                                    <Label text="Trả ngay một mức giá. Giá phải cao hơn giá hiện tại." wrapText="true" style="-fx-text-fill: #64748b;"/>
+                                    <Label text="Số tiền đặt (đ):"/>
+                                    <HBox spacing="8">
+                                        <TextField fx:id="txtBidAmount" promptText="VD: 15500000" onAction="#handlePlaceBid" HBox.hgrow="ALWAYS"/>
+                                        <Button fx:id="btnPlaceBid" text="Đặt giá" onAction="#handlePlaceBid" styleClass="primary-btn" minWidth="110"/>
+                                    </HBox>
+                                    <Label fx:id="lblBidError" styleClass="error-label" wrapText="true"/>
+                                </VBox>
+                            </Tab>
 
-                        <Separator/>
-
-                        <Label text="Đấu giá tự động (Auto-Bid)" style="-fx-font-size: 15px; -fx-font-weight: bold;"/>
-                        <GridPane hgap="8" vgap="8">
-                            <Label text="Giá tối đa (Max Bid):" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
-                            <TextField fx:id="txtMaxBid" promptText="VD: 5000000" GridPane.rowIndex="0" GridPane.columnIndex="1" HBox.hgrow="ALWAYS"/>
-                            <Label text="Bước giá (Increment):" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
-                            <TextField fx:id="txtIncrement" promptText="VD: 100000" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
-                        </GridPane>
-                        <HBox spacing="8">
-                            <Button fx:id="btnSetAutoBid" text="Kích hoạt Auto-Bid" onAction="#handleSetAutoBid" styleClass="primary-btn"/>
-                            <Button fx:id="btnRemoveAutoBid" text="Hủy Auto-Bid" onAction="#handleRemoveAutoBid"/>
-                        </HBox>
-                        <Label fx:id="lblAutoBidStatus" text="" wrapText="true" style="-fx-text-fill: #16a34a;"/>
+                            <!-- TAB 2: AUTO-BID -->
+                            <Tab text="Đặt giá tự động (Auto-Bid)">
+                                <VBox spacing="10" style="-fx-padding: 12 2 2 2;">
+                                    <Label text="Hệ thống tự trả giá thay bạn: mỗi khi có người trả cao hơn, tự trả thêm một bước giá, đến mức tối đa thì dừng." wrapText="true" style="-fx-text-fill: #64748b;"/>
+                                    <GridPane hgap="8" vgap="8">
+                                        <columnConstraints>
+                                            <ColumnConstraints minWidth="150"/>
+                                            <ColumnConstraints hgrow="ALWAYS"/>
+                                        </columnConstraints>
+                                        <Label text="Giá tối đa chấp nhận (đ):" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+                                        <TextField fx:id="txtMaxBid" promptText="VD: 20000000" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+                                        <Label text="Bước giá mỗi lần (đ):" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
+                                        <TextField fx:id="txtIncrement" promptText="VD: 100000" onAction="#handleSetAutoBid" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+                                    </GridPane>
+                                    <HBox spacing="8">
+                                        <Button fx:id="btnSetAutoBid" text="Bật Auto-Bid" onAction="#handleSetAutoBid" styleClass="primary-btn" minWidth="110"/>
+                                        <Button fx:id="btnRemoveAutoBid" text="Tắt Auto-Bid" onAction="#handleRemoveAutoBid"/>
+                                    </HBox>
+                                    <Label fx:id="lblAutoBidError" styleClass="error-label" wrapText="true"/>
+                                    <Label fx:id="lblAutoBidStatus" text="" wrapText="true" style="-fx-text-fill: #16a34a; -fx-font-weight: bold;"/>
+                                </VBox>
+                            </Tab>
+                        </TabPane>
                     </VBox>
                 </VBox>
             </ScrollPane>
