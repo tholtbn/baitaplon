@@ -65,6 +65,14 @@ public final class ErrorMessages {
         return from(throwable);
     }
 
+    /** Token không còn được server chấp nhận. Nhận null (không có lỗi) thì trả false. */
+    public static boolean isUnauthenticated(Throwable throwable) {
+        Throwable cause = throwable instanceof CompletionException && throwable.getCause() != null
+                ? throwable.getCause()
+                : throwable;
+        return cause instanceof ServerException se && se.code() == ErrorCode.UNAUTHENTICATED;
+    }
+
     public static void showAlert(String title, Throwable throwable) {
         String msg = from(throwable);
         FxThread.run(() -> {

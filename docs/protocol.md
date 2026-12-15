@@ -150,8 +150,8 @@ Quy tắc phía client:
 Đồng hồ đếm ngược: client gửi `PING`, tính độ lệch `offset = serverTime - giờ máy` rồi hiển thị
 `endTime - (giờ máy + offset)`. Server vẫn là bên duy nhất quyết định phiên đóng.
 
-Mất kết nối: client tự kết nối lại, `LOGIN` lại (token cũ vẫn dùng được nếu server chưa khởi động lại),
-rồi làm lại 3 bước trên cho phiên đang xem. Subscription không được lưu qua kết nối.
+Mất kết nối: client tự kết nối lại (sau 1, 2, 3... rồi mỗi 5 giây). Token cũ còn hiệu lực thì làm lại 3
+bước trên cho phiên đang xem; server đã khởi động lại (`UNAUTHENTICATED`) thì về màn đăng nhập. Subscription không được lưu qua kết nối.
 
 ## 8. Thuộc tính `attributes` của Item
 

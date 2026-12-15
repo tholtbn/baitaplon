@@ -35,6 +35,11 @@ public class LoginController {
         watchForVietnameseInput(txtPassword, lblKeyboardHint);
     }
 
+    /** Giải thích vì sao bị đưa về màn đăng nhập (rỗng = không có gì cần báo). */
+    public void showMessage(String message) {
+        lblError.setText(message);
+    }
+
     @FXML
     private void handleLogin() {
         String user = txtUsername.getText().trim();

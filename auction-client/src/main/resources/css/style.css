@@ -25,3 +25,10 @@
     -fx-text-fill: #dc2626;
     -fx-font-size: 12px;
 }
+
+.offline-banner {
+    -fx-background-color: #dc2626;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+    -fx-padding: 8;
+}
