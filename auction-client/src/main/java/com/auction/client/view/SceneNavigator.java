@@ -128,10 +128,7 @@ public final class SceneNavigator {
             }
 
             Scene scene = new Scene(shell);
-            URL css = SceneNavigator.class.getResource("/css/style.css");
-            if (css != null) {
-                scene.getStylesheets().add(css.toExternalForm());
-            }
+            AppStyle.apply(scene);
 
             primaryStage.setTitle(title);
             primaryStage.setScene(scene);

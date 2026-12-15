@@ -5,6 +5,7 @@ import com.auction.client.network.ServerConnection;
 import com.auction.client.service.AuthApi;
 import com.auction.client.util.ErrorMessages;
 import com.auction.client.util.FxThread;
+import com.auction.client.view.AppStyle;
 import com.auction.client.view.SceneNavigator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -102,6 +103,10 @@ public class LoginController {
         watchForVietnameseInput(regPass, hint);
         watchForVietnameseInput(regConfirm, hint);
 
+        for (TextField field : List.of(regUser, regEmail, regPass, regConfirm)) {
+            field.setPrefColumnCount(22);
+        }
+
         GridPane grid = new GridPane();
         grid.setHgap(10);
         grid.setVgap(10);
@@ -129,7 +134,7 @@ public class LoginController {
             }
         });
 
-        dialog.showAndWait().ifPresent(result -> {
+        AppStyle.apply(dialog).showAndWait().ifPresent(result -> {
             if (result != btnRegisterType) {
                 return;
             }
@@ -154,7 +159,7 @@ public class LoginController {
                         info.setHeaderText(null);
                         info.setContentText("Đã tạo tài khoản \"" + created.username()
                                 + "\". Bấm Đăng nhập để vào hệ thống!");
-                        info.showAndWait();
+                        AppStyle.apply(info).showAndWait();
                     }))
                     .exceptionally(ex -> {
                         FxThread.run(() -> lblError.setText(ErrorMessages.from(ex)));

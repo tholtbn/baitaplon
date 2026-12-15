@@ -4,7 +4,7 @@
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
 
-<BorderPane prefWidth="1050" prefHeight="680"
+<BorderPane prefWidth="1240" prefHeight="720"
             xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="com.auction.client.controller.SellerController">
 
@@ -12,7 +12,7 @@
     <top>
         <HBox alignment="CENTER_LEFT" spacing="12" style="-fx-background-color: #1e293b; -fx-padding: 12 20;">
             <Button text="Đăng xuất" onAction="#handleBack"/>
-            <Label text="Kênh Người Bán (Seller Dashboard)" style="-fx-text-fill: white; -fx-font-size: 18px; -fx-font-weight: bold;"/>
+            <Label text="Kênh Người Bán (Seller Dashboard)" style="-fx-text-fill: white; -fx-font-size: 22px; -fx-font-weight: bold;"/>
             <Region HBox.hgrow="ALWAYS"/>
             <Button text="← Chuyển sang Đấu giá" onAction="#handleSwitchToBuying" style="-fx-background-color: #f59e0b; -fx-text-fill: #1e293b; -fx-font-weight: bold;"/>
             <Button text="Làm mới dữ liệu" onAction="#handleRefresh"/>
@@ -32,13 +32,13 @@
                 <SplitPane dividerPositions="0.58">
                     <!-- Danh sách sản phẩm -->
                     <VBox spacing="8" style="-fx-padding: 10;">
-                        <Label text="Danh sách sản phẩm đã tạo" style="-fx-font-size: 15px; -fx-font-weight: bold;"/>
+                        <Label text="Danh sách sản phẩm đã tạo" style="-fx-font-size: 18px; -fx-font-weight: bold;"/>
                         <TableView fx:id="tblItems" VBox.vgrow="ALWAYS">
                             <columns>
-                                <TableColumn fx:id="colItemId" text="Mã SP" prefWidth="90"/>
-                                <TableColumn fx:id="colItemName" text="Tên sản phẩm" prefWidth="170"/>
-                                <TableColumn fx:id="colItemType" text="Loại" prefWidth="110"/>
-                                <TableColumn fx:id="colItemPrice" text="Giá khởi điểm" prefWidth="130"/>
+                                <TableColumn fx:id="colItemId" text="Mã SP" prefWidth="105"/>
+                                <TableColumn fx:id="colItemName" text="Tên sản phẩm" prefWidth="200"/>
+                                <TableColumn fx:id="colItemType" text="Loại" prefWidth="130"/>
+                                <TableColumn fx:id="colItemPrice" text="Giá khởi điểm" prefWidth="155"/>
                             </columns>
                         </TableView>
                         <HBox spacing="8">
@@ -50,7 +50,7 @@
                     <!-- Form Thêm / Sửa sản phẩm -->
                     <ScrollPane fitToWidth="true">
                         <VBox spacing="10" style="-fx-padding: 14; -fx-background-color: white;">
-                            <Label fx:id="lblItemFormTitle" text="Thêm / Cập nhật Sản phẩm" style="-fx-font-size: 15px; -fx-font-weight: bold;"/>
+                            <Label fx:id="lblItemFormTitle" text="Thêm / Cập nhật Sản phẩm" style="-fx-font-size: 18px; -fx-font-weight: bold;"/>
 
                             <Label text="Loại sản phẩm:"/>
                             <ComboBox fx:id="cbItemType" maxWidth="Infinity"/>
@@ -59,7 +59,7 @@
                             <TextField fx:id="txtItemName" promptText="VD: MacBook Pro M3 14 inch"/>
 
                             <Label text="Giá khởi điểm (VNĐ):"/>
-                            <TextField fx:id="txtStartingPrice" promptText="VD: 25000000"/>
+                            <TextField fx:id="txtStartingPrice" styleClass="money-field" promptText="VD: 25,000,000"/>
 
                             <Label text="Tình trạng:"/>
                             <ComboBox fx:id="cbCondition" maxWidth="Infinity" promptText="Chọn tình trạng"/>
@@ -69,7 +69,7 @@
                                 <Label text="Thông số đồ điện tử" style="-fx-font-weight: bold;"/>
                                 <GridPane hgap="8" vgap="6">
                                     <columnConstraints>
-                                        <ColumnConstraints minWidth="130"/>
+                                        <ColumnConstraints minWidth="165"/>
                                         <ColumnConstraints hgrow="ALWAYS"/>
                                     </columnConstraints>
                                     <Label text="Hãng sản xuất:" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
@@ -82,7 +82,7 @@
                                 <Label text="Thông số tác phẩm nghệ thuật" style="-fx-font-weight: bold;"/>
                                 <GridPane hgap="8" vgap="6">
                                     <columnConstraints>
-                                        <ColumnConstraints minWidth="130"/>
+                                        <ColumnConstraints minWidth="165"/>
                                         <ColumnConstraints hgrow="ALWAYS"/>
                                     </columnConstraints>
                                     <Label text="Tác giả:" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
@@ -95,7 +95,7 @@
                                 <Label text="Thông số xe" style="-fx-font-weight: bold;"/>
                                 <GridPane hgap="8" vgap="6">
                                     <columnConstraints>
-                                        <ColumnConstraints minWidth="130"/>
+                                        <ColumnConstraints minWidth="165"/>
                                         <ColumnConstraints hgrow="ALWAYS"/>
                                     </columnConstraints>
                                     <Label text="Hãng xe:" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
@@ -106,7 +106,7 @@
                                     <TextField fx:id="txtManufactureYear" promptText="VD: 2020" GridPane.rowIndex="2" GridPane.columnIndex="1"/>
                                 </GridPane>
                             </VBox>
-                            <Label fx:id="lblTypeLockedHint" visible="false" managed="false" wrapText="true" style="-fx-text-fill: #64748b;"
+                            <Label fx:id="lblTypeLockedHint" visible="false" managed="false" wrapText="true" style="-fx-text-fill: #475569;"
                                    text="Đang sửa sản phẩm đã tạo: loại và thông số riêng không đổi được. Muốn đổi, bấm &quot;Xóa trắng form&quot; rồi tạo sản phẩm mới."/>
 
                             <Label text="Thông tin khác (phụ kiện, bảo hành hãng, ghi chú...):" wrapText="true"/>
@@ -127,14 +127,14 @@
                 <SplitPane dividerPositions="0.62">
                     <!-- Bảng phiên đấu giá của seller -->
                     <VBox spacing="8" style="-fx-padding: 10;">
-                        <Label text="Danh sách phiên đấu giá đã mở" style="-fx-font-size: 15px; -fx-font-weight: bold;"/>
+                        <Label text="Danh sách phiên đấu giá đã mở" style="-fx-font-size: 18px; -fx-font-weight: bold;"/>
                         <TableView fx:id="tblAuctions" VBox.vgrow="ALWAYS">
                             <columns>
-                                <TableColumn fx:id="colAucId" text="Mã phiên" prefWidth="90"/>
-                                <TableColumn fx:id="colAucItem" text="Sản phẩm" prefWidth="170"/>
-                                <TableColumn fx:id="colAucStatus" text="Trạng thái" prefWidth="100"/>
-                                <TableColumn fx:id="colAucPrice" text="Giá hiện tại" prefWidth="130"/>
-                                <TableColumn fx:id="colAucEnd" text="Thời điểm kết thúc" prefWidth="140"/>
+                                <TableColumn fx:id="colAucId" text="Mã phiên" prefWidth="105"/>
+                                <TableColumn fx:id="colAucItem" text="Sản phẩm" prefWidth="200"/>
+                                <TableColumn fx:id="colAucStatus" text="Trạng thái" prefWidth="120"/>
+                                <TableColumn fx:id="colAucPrice" text="Giá hiện tại" prefWidth="155"/>
+                                <TableColumn fx:id="colAucEnd" text="Kết thúc lúc" prefWidth="165"/>
                             </columns>
                         </TableView>
                         <HBox spacing="8">
@@ -145,7 +145,7 @@
 
                     <!-- Form Mở phiên đấu giá mới -->
                     <VBox spacing="10" style="-fx-padding: 14; -fx-background-color: white;">
-                        <Label text="Mở Phiên Đấu Giá Mới" style="-fx-font-size: 15px; -fx-font-weight: bold;"/>
+                        <Label text="Mở Phiên Đấu Giá Mới" style="-fx-font-size: 18px; -fx-font-weight: bold;"/>
 
                         <Label text="Chọn sản phẩm từ kho:"/>
                         <ComboBox fx:id="cbSelectItemForAuction" maxWidth="Infinity" promptText="-- Chọn sản phẩm --"/>

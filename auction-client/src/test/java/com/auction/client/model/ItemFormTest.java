@@ -27,7 +27,7 @@ class ItemFormTest {
 
     @Test
     void missingAndInvalidValuesAreReportedInVietnamese() {
-        List<String> errors = ItemForm.validate(ItemType.VEHICLE, " ", "15.000.000", null,
+        List<String> errors = ItemForm.validate(ItemType.VEHICLE, " ", "mười triệu", null,
                 Map.of("make", "Toyota", "model", "", "manufactureYear", "20x0"));
 
         assertTrue(errors.contains("Nhập tên sản phẩm."), errors.toString());

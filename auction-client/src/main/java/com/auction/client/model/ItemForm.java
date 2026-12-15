@@ -91,9 +91,9 @@ public final class ItemForm {
         } else if (name.trim().length() > MAX_TEXT_LENGTH) {
             errors.add("Tên sản phẩm tối đa " + MAX_TEXT_LENGTH + " ký tự.");
         }
-        BigDecimal price = parseMoney(startingPrice);
+        BigDecimal price = MoneyInput.parse(startingPrice);
         if (price == null || price.signum() <= 0) {
-            errors.add("Giá khởi điểm phải là số lớn hơn 0 (không dùng dấu chấm ngăn cách).");
+            errors.add("Giá khởi điểm phải là số lớn hơn 0.");
         } else if (!fitsMoneyFormat(price)) {
             errors.add("Giá khởi điểm tối đa 17 chữ số phần nguyên và 2 chữ số thập phân.");
         }
@@ -124,17 +124,6 @@ public final class ItemForm {
             result.put(field.key(), value == null ? "" : value.trim());
         }
         return result;
-    }
-
-    public static BigDecimal parseMoney(String text) {
-        if (text == null || text.isBlank()) {
-            return null;
-        }
-        try {
-            return new BigDecimal(text.trim());
-        } catch (NumberFormatException e) {
-            return null;
-        }
     }
 
     private static boolean fitsMoneyFormat(BigDecimal value) {

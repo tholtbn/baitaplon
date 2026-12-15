@@ -1,6 +1,7 @@
 package com.auction.client.controller;
 
 import com.auction.client.model.LiveAuction;
+import com.auction.client.model.MoneyInput;
 import com.auction.client.model.SessionContext;
 import com.auction.client.network.ConnectionListener;
 import com.auction.client.network.ServerConnection;
@@ -8,6 +9,8 @@ import com.auction.client.service.AuctionApi;
 import com.auction.client.util.ErrorMessages;
 import com.auction.client.util.Formats;
 import com.auction.client.util.FxThread;
+import com.auction.client.util.MoneyFields;
+import com.auction.client.view.AppStyle;
 import com.auction.contract.dto.AuctionDto;
 import com.auction.contract.dto.BidDto;
 import com.auction.contract.dto.UserDto;
@@ -112,6 +115,8 @@ public class AuctionDetailController implements ConnectionListener {
             boxBidControls.setVisible(isBidder);
             boxBidControls.setManaged(isBidder);
         }
+
+        MoneyFields.install(txtBidAmount, txtMaxBid, txtIncrement);
 
         colTime.setCellValueFactory(c -> new SimpleStringProperty(Formats.timeOnly(c.getValue().placedAt())));
         colBidder.setCellValueFactory(c -> new SimpleStringProperty(displayName(c.getValue())));
@@ -344,34 +349,31 @@ public class AuctionDetailController implements ConnectionListener {
     @FXML
     private void handlePlaceBid() {
         lblBidError.setText("");
-        try {
-            BigDecimal amount = new BigDecimal(txtBidAmount.getText().trim());
-            placingBid = true;
-            renderControls();
-            auctionApi.placeBid(auctionId, amount)
-                    .whenComplete((bid, ex) -> FxThread.run(() -> {
-                        placingBid = false;
-                        renderControls();
-                        if (ex == null) {
-                            txtBidAmount.clear();
-                        } else {
-                            lblBidError.setText(ErrorMessages.from(ex));
-                        }
-                    }));
-        } catch (NumberFormatException e) {
+        BigDecimal amount = MoneyInput.parse(txtBidAmount.getText());
+        if (amount == null) {
             lblBidError.setText("Vui lòng nhập số tiền hợp lệ.");
+            return;
         }
+        placingBid = true;
+        renderControls();
+        auctionApi.placeBid(auctionId, amount)
+                .whenComplete((bid, ex) -> FxThread.run(() -> {
+                    placingBid = false;
+                    renderControls();
+                    if (ex == null) {
+                        txtBidAmount.clear();
+                    } else {
+                        lblBidError.setText(ErrorMessages.from(ex));
+                    }
+                }));
     }
 
     @FXML
     private void handleSetAutoBid() {
         lblAutoBidError.setText("");
-        BigDecimal maxBid;
-        BigDecimal increment;
-        try {
-            maxBid = new BigDecimal(txtMaxBid.getText().trim());
-            increment = new BigDecimal(txtIncrement.getText().trim());
-        } catch (NumberFormatException e) {
+        BigDecimal maxBid = MoneyInput.parse(txtMaxBid.getText());
+        BigDecimal increment = MoneyInput.parse(txtIncrement.getText());
+        if (maxBid == null || increment == null) {
             lblAutoBidError.setText("Giá tối đa và bước giá phải là số hợp lệ.");
             return;
         }
@@ -415,7 +417,7 @@ public class AuctionDetailController implements ConnectionListener {
                         + live.snapshot().item().name() + "\"?",
                 ButtonType.YES, ButtonType.NO);
         confirm.setHeaderText(null);
-        if (confirm.showAndWait().orElse(ButtonType.NO) == ButtonType.YES) {
+        if (AppStyle.apply(confirm).showAndWait().orElse(ButtonType.NO) == ButtonType.YES) {
             pay();
         }
     }

@@ -7,6 +7,7 @@ import com.auction.client.service.AuctionApi;
 import com.auction.client.util.ErrorMessages;
 import com.auction.client.util.Formats;
 import com.auction.client.util.FxThread;
+import com.auction.client.view.AppStyle;
 import com.auction.contract.dto.AuctionDto;
 import com.auction.contract.dto.UserDto;
 import com.auction.contract.vocab.AuctionStatus;
@@ -138,7 +139,7 @@ public class AdminController implements ConnectionListener {
                         + "đăng nhập được cho đến khi mở khóa.",
                 ButtonType.YES, ButtonType.NO);
         confirm.setHeaderText(null);
-        if (confirm.showAndWait().orElse(ButtonType.NO) == ButtonType.YES) {
+        if (AppStyle.apply(confirm).showAndWait().orElse(ButtonType.NO) == ButtonType.YES) {
             showResult(adminApi.blockUser(selected.id()), "Đã khóa tài khoản " + selected.username());
         }
     }
@@ -198,7 +199,7 @@ public class AdminController implements ConnectionListener {
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
                 "Bạn chắc chắn muốn hủy khẩn cấp phiên #" + selected.id() + "?",
                 ButtonType.YES, ButtonType.NO);
-        confirm.showAndWait().ifPresent(btn -> {
+        AppStyle.apply(confirm).showAndWait().ifPresent(btn -> {
             if (btn == ButtonType.YES) {
                 auctionApi.cancelAuction(selected.id())
                         .thenAccept(canceled -> FxThread.run(() -> {

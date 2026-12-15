@@ -1,6 +1,7 @@
 package com.auction.client.util;
 
 import com.auction.client.network.ServerException;
+import com.auction.client.view.AppStyle;
 import com.auction.contract.vocab.ErrorCode;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeoutException;
@@ -80,7 +81,7 @@ public final class ErrorMessages {
             alert.setTitle(title);
             alert.setHeaderText(null);
             alert.setContentText(msg);
-            alert.showAndWait();
+            AppStyle.apply(alert).showAndWait();
         });
     }
 }

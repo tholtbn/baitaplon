@@ -1,6 +1,7 @@
 package com.auction.client.controller;
 
 import com.auction.client.model.ItemForm;
+import com.auction.client.model.MoneyInput;
 import com.auction.client.model.SessionContext;
 import com.auction.client.network.ConnectionListener;
 import com.auction.client.service.AuctionApi;
@@ -9,6 +10,8 @@ import com.auction.client.service.ItemApi;
 import com.auction.client.util.ErrorMessages;
 import com.auction.client.util.Formats;
 import com.auction.client.util.FxThread;
+import com.auction.client.util.MoneyFields;
+import com.auction.client.view.AppStyle;
 import com.auction.client.view.SceneNavigator;
 import com.auction.contract.dto.AuctionDto;
 import com.auction.contract.dto.ItemDto;
@@ -99,6 +102,7 @@ public class SellerController implements ConnectionListener {
             lblUserInfo.setText(user.username() + " (" + user.role() + ")");
         }
 
+        MoneyFields.install(txtStartingPrice);
         cbItemType.setItems(FXCollections.observableArrayList(ItemType.values()));
         // Đổi loại sản phẩm → chỉ hiện khung thông số của loại đó
         cbItemType.valueProperty().addListener((obs, oldType, newType) -> showFieldsFor(newType));
@@ -171,7 +175,7 @@ public class SellerController implements ConnectionListener {
     private void populateItemForm(ItemDto item) {
         cbItemType.setValue(item.type());
         txtItemName.setText(item.name());
-        txtStartingPrice.setText(item.startingPrice().toPlainString());
+        txtStartingPrice.setText(MoneyInput.format(item.startingPrice()));
         String[] description = ItemForm.splitDescription(item.description());
         cbCondition.setValue(description[0]);
         txtDescription.setText(description[1]);
@@ -192,7 +196,7 @@ public class SellerController implements ConnectionListener {
             return;
         }
         itemApi.createItem(type, txtItemName.getText().trim(), currentDescription(),
-                        ItemForm.parseMoney(txtStartingPrice.getText()), attrs)
+                        MoneyInput.parse(txtStartingPrice.getText()), attrs)
                 .thenAccept(created -> FxThread.run(() -> {
                     handleClearItemForm();
                     showItemMessage("Đã tạo sản phẩm: " + created.name(), false);
@@ -217,7 +221,7 @@ public class SellerController implements ConnectionListener {
             return;
         }
         itemApi.updateItem(selected.id(), type, txtItemName.getText().trim(), currentDescription(),
-                        ItemForm.parseMoney(txtStartingPrice.getText()), attrs)
+                        MoneyInput.parse(txtStartingPrice.getText()), attrs)
                 .thenAccept(updated -> FxThread.run(() -> {
                     showItemMessage("Đã cập nhật sản phẩm: " + updated.name(), false);
                     handleRefresh();
@@ -238,7 +242,7 @@ public class SellerController implements ConnectionListener {
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
                 "Bạn chắc chắn muốn xóa sản phẩm \"" + selected.name() + "\"?",
                 ButtonType.YES, ButtonType.NO);
-        confirm.showAndWait().ifPresent(btn -> {
+        AppStyle.apply(confirm).showAndWait().ifPresent(btn -> {
             if (btn == ButtonType.YES) {
                 itemApi.deleteItem(selected.id())
                         .thenAccept(v -> FxThread.run(() -> {
