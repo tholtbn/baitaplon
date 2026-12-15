@@ -1,6 +1,7 @@
 package com.auction.client.controller;
 
 import com.auction.client.model.SessionContext;
+import com.auction.client.network.ConnectionListener;
 import com.auction.client.service.AuctionApi;
 import com.auction.client.service.AuthApi;
 import com.auction.client.util.ErrorMessages;
@@ -16,6 +17,8 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
@@ -25,7 +28,7 @@ import javafx.scene.control.TableView;
  * Màn hình chính của Bidder: danh sách phiên đấu giá lấy từ server (LIST_AUCTIONS). Chọn một phiên
  * để vào màn hình đấu giá trực tiếp.
  */
-public class BidderController {
+public class BidderController implements ConnectionListener {
 
     private static final String ALL = "TẤT CẢ";
 
@@ -111,6 +114,13 @@ public class BidderController {
     /** Chuyển tài khoản sang chế độ bán ngay trong ứng dụng (không cần đăng ký tài khoản khác). */
     @FXML
     private void handleSwitchToSelling() {
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                "Chuyển sang chế độ bán? Các Auto-Bid đang bật của bạn sẽ bị tắt; những giá đã đặt vẫn giữ nguyên.",
+                ButtonType.YES, ButtonType.NO);
+        confirm.setHeaderText(null);
+        if (confirm.showAndWait().orElse(ButtonType.NO) != ButtonType.YES) {
+            return;
+        }
         authApi.switchRole(Role.SELLER)
                 .thenAccept(user -> FxThread.run(SceneNavigator::routeAfterLogin))
                 .exceptionally(ex -> {
@@ -127,5 +137,15 @@ public class BidderController {
                 onLogoutCallback.run();
             }
         }));
+    }
+
+    @Override
+    public void onDisconnected(String reason) {
+        // SceneNavigator đã hiện thanh báo mất kết nối, màn hình này không cần làm gì thêm.
+    }
+
+    @Override
+    public void onReconnected() {
+        handleRefresh();
     }
 }

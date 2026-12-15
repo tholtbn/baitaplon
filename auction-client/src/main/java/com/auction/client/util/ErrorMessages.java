@@ -29,21 +29,23 @@ public final class ErrorMessages {
         if (code == null) {
             return serverMsg != null ? serverMsg : "Lỗi hệ thống.";
         }
-        return switch (code) {
-            case INVALID_BID -> serverMsg != null && !serverMsg.isBlank()
-                    ? serverMsg : "Giá đặt không hợp lệ (phải cao hơn giá hiện tại).";
+        return ServerMessages.translate(serverMsg).orElseGet(() -> switch (code) {
+            case INVALID_BID -> "Giá đặt không hợp lệ (phải cao hơn giá hiện tại).";
             case AUCTION_CLOSED -> "Phiên đấu giá đã đóng hoặc chưa bắt đầu.";
             case INVALID_STATE -> "Trạng thái phiên không cho phép thực hiện thao tác này.";
             case UNAUTHENTICATED -> "Phiên đăng nhập đã hết hạn (có thể máy chủ vừa khởi động lại). Vui lòng đăng xuất và đăng nhập lại.";
             case FORBIDDEN -> "Bạn không có quyền thực hiện thao tác này.";
             case NOT_FOUND -> "Không tìm thấy dữ liệu yêu cầu.";
-            case CONFLICT -> serverMsg != null && !serverMsg.isBlank()
-                    ? serverMsg : "Dữ liệu bị xung đột hoặc tài nguyên đang bận.";
-            case VALIDATION -> serverMsg != null && !serverMsg.isBlank()
-                    ? serverMsg : "Dữ liệu nhập vào chưa đúng định dạng.";
+            case CONFLICT -> withDetail("Dữ liệu bị xung đột hoặc tài nguyên đang bận.", serverMsg);
+            case VALIDATION -> withDetail("Dữ liệu nhập vào chưa đúng định dạng.", serverMsg);
             case BAD_REQUEST -> "Yêu cầu không hợp lệ.";
             case INTERNAL -> "Lỗi kết nối hoặc lỗi xử lý từ máy chủ.";
-        };
+        });
+    }
+
+    /** Câu chưa có bản dịch: vẫn kèm nguyên văn của server để không mất thông tin. */
+    private static String withDetail(String message, String serverMsg) {
+        return serverMsg == null || serverMsg.isBlank() ? message : message + " (" + serverMsg + ")";
     }
 
     /**

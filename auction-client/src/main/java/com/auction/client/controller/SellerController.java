@@ -2,6 +2,7 @@ package com.auction.client.controller;
 
 import com.auction.client.model.ItemForm;
 import com.auction.client.model.SessionContext;
+import com.auction.client.network.ConnectionListener;
 import com.auction.client.service.AuctionApi;
 import com.auction.client.service.AuthApi;
 import com.auction.client.service.ItemApi;
@@ -35,7 +36,7 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
-public class SellerController {
+public class SellerController implements ConnectionListener {
 
     @FXML private Label lblUserInfo;
 
@@ -410,4 +411,13 @@ public class SellerController {
                 });
     }
 
+    @Override
+    public void onDisconnected(String reason) {
+        // SceneNavigator đã hiện thanh báo mất kết nối, màn hình này không cần làm gì thêm.
+    }
+
+    @Override
+    public void onReconnected() {
+        handleRefresh();
+    }
 }
