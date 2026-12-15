@@ -40,8 +40,11 @@ public final class ServerConnection {
     private volatile Socket socket;
     private volatile BufferedWriter out;
     private volatile boolean connected;
-    private volatile String lastHost = "localhost";
-    private volatile int lastPort = Protocol.DEFAULT_PORT;
+    // Địa chỉ server: mặc định máy này (localhost:8080). Để nhiều máy cùng vào một server, đặt biến
+    // môi trường AUCTION_SERVER_HOST (và AUCTION_SERVER_PORT nếu khác 8080) trước khi mở client.
+    private volatile String lastHost = configured("AUCTION_SERVER_HOST", "localhost");
+    private volatile int lastPort = Integer.parseInt(
+            configured("AUCTION_SERVER_PORT", String.valueOf(Protocol.DEFAULT_PORT)));
     private ScheduledExecutorService pingScheduler;
 
     private ServerConnection() {}
@@ -71,6 +74,16 @@ public final class ServerConnection {
 
         startPingTask();
         connectionListeners.forEach(l -> FxThread.run(l::onReconnected));
+    }
+
+    /** Đọc system property (vd. auction.server.host), rồi đến biến môi trường, cuối cùng là mặc định. */
+    private static String configured(String envName, String defaultValue) {
+        String property = System.getProperty(envName.toLowerCase().replace('_', '.'));
+        if (property != null && !property.isBlank()) {
+            return property.trim();
+        }
+        String env = System.getenv(envName);
+        return env == null || env.isBlank() ? defaultValue : env.trim();
     }
 
     public void connectDefault() throws IOException {
