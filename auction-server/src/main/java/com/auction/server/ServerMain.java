@@ -14,6 +14,8 @@ import com.auction.server.network.SocketServer;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+
+
 import java.time.Clock;
 
 public class ServerMain {
@@ -31,9 +33,10 @@ public class ServerMain {
             Object biddingService = new Object();
 
             // 2. Nối EventBroadcaster với InMemoryEventBus
-            InMemoryEventBus eventBus = config.getEventBus();
+            InMemoryEventBus eventBus = new InMemoryEventBus();
             EventBroadcaster broadcaster = new EventBroadcaster(sessionRegistry);
             registerBroadcaster(eventBus, broadcaster);
+
 
             // 3. Khởi tạo và đăng ký các Handler vào CommandDispatcher
             AuthHandler authHandler = new AuthHandler(authService);
@@ -69,6 +72,7 @@ public class ServerMain {
             e.printStackTrace();
         }
     }
+
 
     private static void registerBroadcaster(InMemoryEventBus eventBus, EventBroadcaster broadcaster) {
         if (eventBus == null || broadcaster == null) {
