@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.auction.contract.vocab.Role;
+import com.auction.domain.model.user.Bidder;
 import com.auction.infrastructure.TestDatabase;
 import com.auction.infrastructure.config.AppConfig;
 import java.time.Clock;
@@ -42,5 +43,15 @@ class DemoDataSeederTest {
                     config.users().findByUsername("bidder1").orElseThrow().getPasswordHash()
                 )
         );
+    }
+
+    @Test
+    void ensureAdminCreatesExactlyOneAdminOnAnExistingDatabase() {
+        config.users().save(new Bidder("u1", "early", "hash", "e@x.com"));
+
+        assertFalse(seeder.seedIfEmpty(), "đã có người dùng nên không nạp demo");
+        assertTrue(seeder.ensureAdmin());
+        assertFalse(seeder.ensureAdmin(), "không tạo trùng");
+        assertEquals(Role.ADMIN, config.users().findByUsername("admin").orElseThrow().getRole());
     }
 }

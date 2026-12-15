@@ -27,14 +27,15 @@ mvn clean verify
 # 2. Cài các module vào kho Maven cục bộ (một lần sau mỗi lần sửa code)
 mvn install -DskipTests
 
-# 3. Chạy server (cổng 8080; database lưu ở ./data/auctiondb)
+# 3. Chạy server (cổng 8080; database lưu ở ~/.auction-system/auctiondb)
 mvn -pl auction-server exec:java
 
 # 4. Mở client (mỗi lệnh một cửa sổ; mở 2 cửa sổ để thấy cập nhật realtime)
 mvn -pl auction-client javafx:run
 ```
 
-Lần chạy đầu, server tự nạp dữ liệu demo:
+Lần chạy đầu, server tự nạp dữ liệu demo. Tài khoản `admin` luôn được đảm bảo tồn tại, kể cả với
+database cũ:
 
 | Tài khoản | Mật khẩu | Vai trò |
 |---|---|---|
@@ -50,7 +51,17 @@ Tùy chọn khi chạy server:
 
 - Cổng khác: `mvn -pl auction-server exec:java -Dexec.args="9090"`
 - Database khác: thêm `-Dauction.db.url=jdbc:h2:file:/duong/dan/khac`
-- Xóa sạch dữ liệu: dừng server rồi xóa thư mục `data/`
+- Database nằm trong thư mục người dùng (Windows: `C:\Users\<tên>\.auction-system`), nên chạy server từ
+  IntelliJ hay từ lệnh `mvn` ở thư mục nào cũng dùng chung dữ liệu. Server in đường dẫn này khi khởi động.
+- Xóa sạch dữ liệu: dừng server rồi xóa thư mục `.auction-system` ở trên
+
+## Tài khoản và chế độ Mua/Bán
+
+- Đăng ký chỉ cần tên đăng nhập, email đúng định dạng (`ten@gmail.com`, `ten@congty.com.vn`) và mật
+  khẩu 6–64 ký tự không dấu. Ô mật khẩu cảnh báo ngay nếu đang bật bộ gõ tiếng Việt (Telex/VNI).
+- Một tài khoản dùng được cả để mua và để bán: nút **Chuyển sang Bán hàng** / **Chuyển sang Đấu giá** ở
+  thanh trên cùng (lệnh `SWITCH_ROLE`). Người bán không đặt giá được phiên của chính mình.
+- Tài khoản quản trị không tự đăng ký được; dùng `admin / admin123`.
 
 ## Kiểm thử
 

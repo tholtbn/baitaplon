@@ -5,6 +5,7 @@ import com.auction.application.port.IdGenerator;
 import com.auction.application.port.ItemRepository;
 import com.auction.application.port.PasswordHasher;
 import com.auction.application.port.UserRepository;
+import com.auction.contract.vocab.Role;
 import com.auction.domain.model.auction.Auction;
 import com.auction.domain.model.item.Art;
 import com.auction.domain.model.item.Electronics;
@@ -56,6 +57,23 @@ public class DemoDataSeeder {
         this.hasher = hasher;
         this.ids = ids;
         this.clock = clock;
+    }
+
+    public static final String ADMIN_USERNAME = "admin";
+
+    /**
+     * Đảm bảo hệ thống luôn có một tài khoản quản trị (kể cả database tạo từ trước, khi người dùng đã
+     * đăng ký trước đó). Không bao giờ tạo trùng.
+     *
+     * @return {@code true} nếu vừa tạo tài khoản admin
+     */
+    public boolean ensureAdmin() {
+        boolean hasAdmin = users.findAll().stream().anyMatch(u -> u.getRole() == Role.ADMIN);
+        if (hasAdmin || users.findByUsername(ADMIN_USERNAME).isPresent()) {
+            return false;
+        }
+        users.save(new Admin(ids.newId(), ADMIN_USERNAME, hasher.hash(ADMIN_PASSWORD), "admin@auction.local"));
+        return true;
     }
 
     /** Trả về {@code true} nếu đã nạp; {@code false} nếu database đã có dữ liệu nên bỏ qua. */

@@ -32,7 +32,7 @@ public final class ServerMain {
         log.info(
             "Auction server started on port {} (database: {})",
             server.port(),
-            config.dataSource().getUrl()
+            config.dataSource().describe()
         );
         log.info("Demo accounts: admin/admin123, seller1/123456, bidder1/123456, bidder2/123456");
         server.awaitStop();

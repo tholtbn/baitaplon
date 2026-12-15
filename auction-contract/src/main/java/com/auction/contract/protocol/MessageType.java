@@ -2,7 +2,7 @@
 package com.auction.contract.protocol;
 
 public enum MessageType {
-    REGISTER, LOGIN, LOGOUT,
+    REGISTER, LOGIN, LOGOUT, SWITCH_ROLE,
     LIST_AUCTIONS, GET_AUCTION, GET_BID_HISTORY,
     PLACE_BID, SET_AUTO_BID, REMOVE_AUTO_BID,
     SUBSCRIBE, UNSUBSCRIBE,

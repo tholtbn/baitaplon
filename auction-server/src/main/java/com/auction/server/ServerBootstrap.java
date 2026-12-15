@@ -82,7 +82,7 @@ public final class ServerBootstrap implements AutoCloseable {
         eventBus.register(new EventBroadcaster(sessions));
 
         AuctionViews views = new AuctionViews(items);
-        new AuthHandler(auth, sessions, clock).registerTo(dispatcher);
+        new AuthHandler(auth, users, sessions, clock).registerTo(dispatcher);
         new AuctionHandler(auth, auctions, views).registerTo(dispatcher);
         new BidHandler(auth, bidding, autoBids).registerTo(dispatcher);
         new ItemHandler(auth, items, new ItemFactory(), config.ids()).registerTo(dispatcher);
@@ -107,14 +107,16 @@ public final class ServerBootstrap implements AutoCloseable {
         boolean runScheduler
     ) throws IOException {
         if (seedDemoData) {
-            new DemoDataSeeder(
+            DemoDataSeeder seeder = new DemoDataSeeder(
                 config.users(),
                 config.items(),
                 config.auctions(),
                 config.passwordHasher(),
                 config.ids(),
                 clock
-            ).seedIfEmpty();
+            );
+            seeder.seedIfEmpty();
+            seeder.ensureAdmin(); // database cũ (đã có người đăng ký) vẫn có tài khoản admin
         }
         ServerBootstrap server = new ServerBootstrap(config, port, clock);
         if (runScheduler) {

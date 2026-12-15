@@ -181,14 +181,14 @@ class ServerIntegrationTest {
             ErrorCode.CONFLICT,
             client.call(
                 MessageType.REGISTER,
-                new RegisterRequest("alice", "other", "b@x.com", Role.SELLER)
+                new RegisterRequest("alice", "other1", "b@x.com", Role.SELLER)
             )
         );
         assertError(
             ErrorCode.FORBIDDEN,
             client.call(
                 MessageType.REGISTER,
-                new RegisterRequest("root", "secret", "r@x.com", Role.ADMIN)
+                new RegisterRequest("mallory", "secret", "m@x.com", Role.ADMIN)
             )
         );
         assertError(
@@ -538,7 +538,7 @@ class ServerIntegrationTest {
         int bidders = 10;
         List<TestClient> clientsList = new ArrayList<>();
         for (int i = 0; i < bidders; i++) {
-            clientsList.add(userClient("b" + i, Role.BIDDER));
+            clientsList.add(userClient("buyer" + i, Role.BIDDER));
         }
 
         ExecutorService pool = Executors.newFixedThreadPool(bidders);
@@ -615,5 +615,63 @@ class ServerIntegrationTest {
                 .auctions()
                 .size()
         );
+    }
+
+    // ---------- chuyển chế độ mua/bán ----------
+
+    @Test
+    void oneAccountCanSwitchBetweenBuyingAndSellingWithoutLoggingInAgain() throws Exception {
+        TestClient seller = userClient("seller", Role.SELLER);
+        String othersAuction = runningAuction(seller).id();
+
+        TestClient lan = connect();
+        UserDto registered = ok(lan.call(MessageType.REGISTER,
+                new RegisterRequest("lan", "secret", "lan@gmail.com", null))).payloadAs(UserDto.class);
+        assertEquals(Role.BIDDER, registered.role(), "tài khoản mới mặc định là người mua");
+        lan.setToken(ok(lan.call(MessageType.LOGIN, new LoginRequest("lan", "secret")))
+                .payloadAs(LoginResponse.class).token());
+
+        // Người mua chưa bán được; chuyển sang chế độ bán bằng CÙNG token
+        assertError(ErrorCode.FORBIDDEN, lan.call(MessageType.LIST_MY_ITEMS, null));
+        UserDto asSeller = ok(lan.call(MessageType.SWITCH_ROLE,
+                new com.auction.contract.request.SwitchRoleRequest(Role.SELLER))).payloadAs(UserDto.class);
+        assertEquals(Role.SELLER, asSeller.role());
+        assertEquals(registered.id(), asSeller.id());
+        String ownAuction = runningAuction(lan).id();
+        assertError(ErrorCode.FORBIDDEN,
+                lan.call(MessageType.PLACE_BID, new PlaceBidRequest(othersAuction, money("150"))));
+
+        // Quay lại chế độ mua: đặt giá phiên người khác được, phiên của chính mình thì không
+        ok(lan.call(MessageType.SWITCH_ROLE, new com.auction.contract.request.SwitchRoleRequest(Role.BIDDER)));
+        ok(lan.call(MessageType.PLACE_BID, new PlaceBidRequest(othersAuction, money("150"))));
+        assertError(ErrorCode.INVALID_BID,
+                lan.call(MessageType.PLACE_BID, new PlaceBidRequest(ownAuction, money("150"))));
+        assertError(ErrorCode.VALIDATION, lan.call(MessageType.SWITCH_ROLE,
+                new com.auction.contract.request.SwitchRoleRequest(Role.ADMIN)));
+    }
+
+    @Test
+    void registrationRejectsBadEmailAndVietnameseTypedPassword() throws Exception {
+        TestClient client = connect();
+        assertError(ErrorCode.VALIDATION, client.call(MessageType.REGISTER,
+                new RegisterRequest("minh", "secret", "minh-at-gmail", null)));
+        assertError(ErrorCode.VALIDATION, client.call(MessageType.REGISTER,
+                new RegisterRequest("minh", "mậtkhẩu1", "minh@gmail.com", null)));
+        assertError(ErrorCode.VALIDATION, client.call(MessageType.REGISTER,
+                new RegisterRequest("admin", "secret", "fake@gmail.com", null)));
+        ok(client.call(MessageType.REGISTER, new RegisterRequest("minh", "secret", "minh@congty.com.vn", null)));
+    }
+
+    @Test
+    void adminAccountExistsEvenWhenUsersRegisteredBeforeTheFirstSeed() throws Exception {
+        // database cũ: đã có người dùng nên dữ liệu demo không nạp, nhưng vẫn phải có admin
+        userClient("early", Role.BIDDER);
+        server.close();
+        server = new TestServer(server.db, true);
+
+        TestClient admin = connect();
+        LoginResponse login = ok(admin.call(MessageType.LOGIN, new LoginRequest("admin", "admin123")))
+                .payloadAs(LoginResponse.class);
+        assertEquals(Role.ADMIN, login.user().role());
     }
 }

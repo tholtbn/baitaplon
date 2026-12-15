@@ -2,10 +2,12 @@ package com.auction.server.handler;
 
 import com.auction.application.mapper.DtoMapper;
 import com.auction.application.service.AuthService;
+import com.auction.application.service.UserService;
 import com.auction.contract.protocol.MessageType;
 import com.auction.contract.protocol.Request;
 import com.auction.contract.request.LoginRequest;
 import com.auction.contract.request.RegisterRequest;
+import com.auction.contract.request.SwitchRoleRequest;
 import com.auction.contract.response.LoginResponse;
 import com.auction.contract.response.PongResponse;
 import com.auction.server.dispatch.CommandDispatcher;
@@ -13,14 +15,17 @@ import com.auction.server.network.ClientSession;
 import com.auction.server.network.SessionRegistry;
 import java.time.Clock;
 
-/** REGISTER, LOGIN, LOGOUT, PING. */
+/** REGISTER, LOGIN, LOGOUT, SWITCH_ROLE (chuyển chế độ mua/bán), PING. */
 public class AuthHandler extends HandlerSupport {
 
+    private final UserService userService;
     private final SessionRegistry registry;
     private final Clock clock;
 
-    public AuthHandler(AuthService authService, SessionRegistry registry, Clock clock) {
+    public AuthHandler(AuthService authService, UserService userService, SessionRegistry registry,
+                       Clock clock) {
         super(authService);
+        this.userService = userService;
         this.registry = registry;
         this.clock = clock;
     }
@@ -29,6 +34,7 @@ public class AuthHandler extends HandlerSupport {
         dispatcher.register(MessageType.REGISTER, this::register);
         dispatcher.register(MessageType.LOGIN, this::login);
         dispatcher.register(MessageType.LOGOUT, this::logout);
+        dispatcher.register(MessageType.SWITCH_ROLE, this::switchRole);
         dispatcher.register(MessageType.PING, (request, session) ->
             new PongResponse(clock.instant())
         );
@@ -53,5 +59,12 @@ public class AuthHandler extends HandlerSupport {
         registry.unsubscribeAll(session);
         session.setUserId(null);
         return null;
+    }
+
+    /** Token vẫn giữ nguyên (gắn với id tài khoản), client chỉ cần cập nhật thông tin người dùng. */
+    Object switchRole(Request request, ClientSession session) {
+        SwitchRoleRequest r = payload(request, SwitchRoleRequest.class);
+        return DtoMapper.toUserDto(userService.switchRole(currentUser(request, session),
+                required(request, r.role(), "role")));
     }
 }

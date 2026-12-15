@@ -9,12 +9,14 @@ import java.util.Objects;
  * Cấp kết nối JDBC (Singleton cho cấu hình mặc định).
  *
  * <p>URL lấy theo thứ tự: system property {@code auction.db.url}, biến môi trường
- * {@code AUCTION_DB_URL}, mặc định H2 dạng file {@value #DEFAULT_URL} nên dữ liệu còn sau khi tắt
- * server. Test tạo instance riêng bằng constructor public với database trong bộ nhớ.
+ * {@code AUCTION_DB_URL}, mặc định H2 dạng file {@value #DEFAULT_URL}. Ký hiệu {@code ~} là thư mục
+ * người dùng (Windows: {@code C:\Users\<tên>}), nên chạy server từ IntelliJ hay từ lệnh mvn ở thư
+ * mục nào cũng dùng CHUNG một database và tài khoản đã đăng ký không bị "mất" khi khởi động lại.
+ * Test tạo instance riêng bằng constructor public với database trong bộ nhớ.
  */
 public final class DataSourceProvider {
 
-    public static final String DEFAULT_URL = "jdbc:h2:file:./data/auctiondb;DB_CLOSE_DELAY=-1";
+    public static final String DEFAULT_URL = "jdbc:h2:~/.auction-system/auctiondb;DB_CLOSE_DELAY=-1";
 
     private static volatile DataSourceProvider instance;
 
@@ -53,6 +55,11 @@ public final class DataSourceProvider {
 
     public String getUrl() {
         return url;
+    }
+
+    /** URL dễ đọc cho log: thay {@code ~} bằng đường dẫn thật của thư mục người dùng. */
+    public String describe() {
+        return url.replace("jdbc:h2:~", "jdbc:h2:" + System.getProperty("user.home").replace('\\', '/'));
     }
 
     public Connection getConnection() throws SQLException {

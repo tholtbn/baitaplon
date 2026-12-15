@@ -46,7 +46,11 @@ public class AuthService {
         Guard.requireNotBlank(username, "username");
         Guard.requireNotBlank(rawPassword, "password");
         Guard.requireNotBlank(email, "email");
+        username = CredentialRules.username(username);
+        email = CredentialRules.email(email);
+        CredentialRules.password(rawPassword);
 
+        // Tài khoản mới mặc định là người mua; muốn bán thì chuyển chế độ trong ứng dụng (UserService.switchRole).
         Role requested = role == null ? Role.BIDDER : role;
         if (requested == Role.ADMIN) {
             throw new ForbiddenException("Cannot self-register as admin");

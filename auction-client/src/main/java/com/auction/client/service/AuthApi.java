@@ -6,6 +6,7 @@ import com.auction.contract.dto.UserDto;
 import com.auction.contract.protocol.MessageType;
 import com.auction.contract.request.LoginRequest;
 import com.auction.contract.request.RegisterRequest;
+import com.auction.contract.request.SwitchRoleRequest;
 import com.auction.contract.response.LoginResponse;
 import com.auction.contract.vocab.Role;
 import java.util.concurrent.CompletableFuture;
@@ -24,6 +25,18 @@ public class AuthApi {
     public CompletableFuture<UserDto> register(String username, String password, String email, Role role) {
         return conn.call(MessageType.REGISTER,
                 new RegisterRequest(username, password, email, role), UserDto.class);
+    }
+
+    /**
+     * Chuyển chế độ mua (BIDDER) / bán (SELLER). Token giữ nguyên; cập nhật lại thông tin người dùng
+     * trong phiên để màn hình biết vai trò mới.
+     */
+    public CompletableFuture<UserDto> switchRole(Role role) {
+        return conn.call(MessageType.SWITCH_ROLE, new SwitchRoleRequest(role), UserDto.class)
+                .thenApply(user -> {
+                    SessionContext.setSession(SessionContext.token(), user);
+                    return user;
+                });
     }
 
     public CompletableFuture<Void> logout() {

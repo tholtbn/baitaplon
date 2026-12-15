@@ -3,14 +3,17 @@ package com.auction.client.controller;
 import com.auction.client.model.ItemForm;
 import com.auction.client.model.SessionContext;
 import com.auction.client.service.AuctionApi;
+import com.auction.client.service.AuthApi;
 import com.auction.client.service.ItemApi;
 import com.auction.client.util.ErrorMessages;
 import com.auction.client.util.Formats;
 import com.auction.client.util.FxThread;
+import com.auction.client.view.SceneNavigator;
 import com.auction.contract.dto.AuctionDto;
 import com.auction.contract.dto.ItemDto;
 import com.auction.contract.dto.UserDto;
 import com.auction.contract.vocab.ItemType;
+import com.auction.contract.vocab.Role;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
@@ -81,6 +84,7 @@ public class SellerController {
 
     private final ItemApi itemApi = new ItemApi();
     private final AuctionApi auctionApi = new AuctionApi();
+    private final AuthApi authApi = new AuthApi();
     private final ObservableList<ItemDto> myItems = FXCollections.observableArrayList();
     private final ObservableList<AuctionDto> myAuctions = FXCollections.observableArrayList();
 
@@ -383,8 +387,23 @@ public class SellerController {
 
     @FXML
     private void handleBack() {
-        if (onBackCallback != null) {
-            onBackCallback.run();
-        }
+        // Đăng xuất: báo server hủy token rồi về màn đăng nhập (kể cả khi mất mạng).
+        authApi.logout().whenComplete((ok, ex) -> FxThread.run(() -> {
+            if (onBackCallback != null) {
+                onBackCallback.run();
+            }
+        }));
     }
+
+    /** Chuyển tài khoản sang chế độ mua ngay trong ứng dụng. */
+    @FXML
+    private void handleSwitchToBuying() {
+        authApi.switchRole(Role.BIDDER)
+                .thenAccept(user -> FxThread.run(SceneNavigator::routeAfterLogin))
+                .exceptionally(ex -> {
+                    ErrorMessages.showAlert("Không chuyển được sang chế độ mua", ex);
+                    return null;
+                });
+    }
+
 }

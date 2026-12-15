@@ -6,9 +6,11 @@ import com.auction.client.service.AuthApi;
 import com.auction.client.util.ErrorMessages;
 import com.auction.client.util.Formats;
 import com.auction.client.util.FxThread;
+import com.auction.client.view.SceneNavigator;
 import com.auction.contract.dto.AuctionDto;
 import com.auction.contract.dto.UserDto;
 import com.auction.contract.vocab.AuctionStatus;
+import com.auction.contract.vocab.Role;
 import java.util.function.Consumer;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -104,6 +106,17 @@ public class BidderController {
         if (onOpenDetailCallback != null) {
             onOpenDetailCallback.accept(selected.id());
         }
+    }
+
+    /** Chuyển tài khoản sang chế độ bán ngay trong ứng dụng (không cần đăng ký tài khoản khác). */
+    @FXML
+    private void handleSwitchToSelling() {
+        authApi.switchRole(Role.SELLER)
+                .thenAccept(user -> FxThread.run(SceneNavigator::routeAfterLogin))
+                .exceptionally(ex -> {
+                    ErrorMessages.showAlert("Không chuyển được sang chế độ bán", ex);
+                    return null;
+                });
     }
 
     @FXML

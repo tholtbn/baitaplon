@@ -34,7 +34,7 @@ public final class ErrorMessages {
                     ? serverMsg : "Giá đặt không hợp lệ (phải cao hơn giá hiện tại).";
             case AUCTION_CLOSED -> "Phiên đấu giá đã đóng hoặc chưa bắt đầu.";
             case INVALID_STATE -> "Trạng thái phiên không cho phép thực hiện thao tác này.";
-            case UNAUTHENTICATED -> "Phiên đăng nhập hết hạn hoặc sai thông tin xác thực.";
+            case UNAUTHENTICATED -> "Phiên đăng nhập đã hết hạn (có thể máy chủ vừa khởi động lại). Vui lòng đăng xuất và đăng nhập lại.";
             case FORBIDDEN -> "Bạn không có quyền thực hiện thao tác này.";
             case NOT_FOUND -> "Không tìm thấy dữ liệu yêu cầu.";
             case CONFLICT -> serverMsg != null && !serverMsg.isBlank()
@@ -44,6 +44,23 @@ public final class ErrorMessages {
             case BAD_REQUEST -> "Yêu cầu không hợp lệ.";
             case INTERNAL -> "Lỗi kết nối hoặc lỗi xử lý từ máy chủ.";
         };
+    }
+
+    /**
+     * Thông báo cho riêng lúc đăng nhập: ở đây UNAUTHENTICATED nghĩa là sai tài khoản/mật khẩu (không
+     * phải hết phiên), FORBIDDEN nghĩa là tài khoản bị khóa.
+     */
+    public static String forLogin(Throwable throwable) {
+        Throwable cause = throwable instanceof CompletionException && throwable.getCause() != null
+                ? throwable.getCause()
+                : throwable;
+        if (cause instanceof ServerException se && se.code() == ErrorCode.UNAUTHENTICATED) {
+            return "Sai tên đăng nhập hoặc mật khẩu.";
+        }
+        if (cause instanceof ServerException se && se.code() == ErrorCode.FORBIDDEN) {
+            return "Tài khoản này đã bị quản trị viên khóa.";
+        }
+        return from(throwable);
     }
 
     public static void showAlert(String title, Throwable throwable) {
