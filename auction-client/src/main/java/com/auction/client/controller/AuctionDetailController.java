@@ -189,7 +189,8 @@ public class AuctionDetailController implements ConnectionListener {
         lblCurrentPrice.setText(Formats.money(live.price()));
         lblLeader.setText((isDecided() ? "Người thắng: " : "Người dẫn đầu: ")
                 + live.leaderName().orElse("Chưa có"));
-        lblEndTime.setText("Kết thúc lúc: " + Formats.dateTime(live.endTime()));
+        lblEndTime.setText("Bắt đầu lúc: " + Formats.dateTime(dto.startTime())
+                + "\nKết thúc lúc: " + Formats.dateTime(live.endTime()));
         renderStatusBadge();
         updateCountdownLabel();
     }
