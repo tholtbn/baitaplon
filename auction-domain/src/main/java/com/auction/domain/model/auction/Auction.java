@@ -55,7 +55,7 @@ public class Auction extends Entity {
         super(id);
         this.itemId = Guard.requireNotBlank(itemId, "itemId");
         this.sellerId = Guard.requireNotBlank(sellerId, "sellerId");
-        this.startingPrice = Guard.requirePositive(startingPrice, "startingPrice");
+        this.startingPrice = Guard.requireMoney(startingPrice, "startingPrice");
         this.startTime = Guard.requireNonNull(startTime, "startTime");
         this.endTime = Guard.requireNonNull(endTime, "endTime");
         this.antiSniping = Guard.requireNonNull(antiSniping, "antiSniping");
@@ -74,6 +74,7 @@ public class Auction extends Entity {
      * @return giao dịch đặt giá vừa được ghi nhận
      * @throws AuctionClosedException nếu phiên không RUNNING hoặc {@code now} ngoài khung giờ
      * @throws InvalidBidException nếu seller tự đấu giá hoặc giá không đủ cao
+     * @throws ValidationException nếu số tiền quá lớn hoặc có hơn 2 chữ số thập phân
      */
     public BidTransaction placeBid(String bidderId, BigDecimal amount, Instant now) {
         Guard.requireNotBlank(bidderId, "bidderId");
@@ -84,6 +85,7 @@ public class Auction extends Entity {
             throw new InvalidBidException("Seller cannot bid on their own auction");
         }
         requireAcceptableAmount(amount);
+        Guard.requireMoney(amount, "amount");
 
         BidTransaction bid = new BidTransaction(
                 UUID.randomUUID().toString(), getId(), bidderId, amount, now);

@@ -20,6 +20,12 @@ public final class ItemForm {
     public static final List<String> CONDITIONS =
             List.of("Mới 100%", "Như mới (99%)", "Đã qua sử dụng", "Cần sửa chữa");
 
+    /** Giới hạn của server (Item, Guard.requireMoney); kiểm tra trước để báo lỗi ngay trên form. */
+    static final int MAX_TEXT_LENGTH = 255;
+    static final int MAX_DESCRIPTION_LENGTH = 2000;
+    private static final int MONEY_SCALE = 2;
+    private static final int MONEY_INTEGER_DIGITS = 17;
+
     static final String CONDITION_PREFIX = "Tình trạng: ";
 
     /** Một thông số riêng: khóa gửi lên server, nhãn tiếng Việt, có phải là số nguyên không. */
@@ -82,10 +88,14 @@ public final class ItemForm {
         }
         if (name == null || name.isBlank()) {
             errors.add("Nhập tên sản phẩm.");
+        } else if (name.trim().length() > MAX_TEXT_LENGTH) {
+            errors.add("Tên sản phẩm tối đa " + MAX_TEXT_LENGTH + " ký tự.");
         }
         BigDecimal price = parseMoney(startingPrice);
         if (price == null || price.signum() <= 0) {
             errors.add("Giá khởi điểm phải là số lớn hơn 0 (không dùng dấu chấm ngăn cách).");
+        } else if (!fitsMoneyFormat(price)) {
+            errors.add("Giá khởi điểm tối đa 17 chữ số phần nguyên và 2 chữ số thập phân.");
         }
         if (condition == null || condition.isBlank()) {
             errors.add("Chọn tình trạng sản phẩm.");
@@ -94,6 +104,8 @@ public final class ItemForm {
             String value = attributes == null ? null : attributes.get(field.key());
             if (value == null || value.isBlank()) {
                 errors.add("Nhập " + field.label().toLowerCase() + ".");
+            } else if (!field.integer() && value.trim().length() > MAX_TEXT_LENGTH) {
+                errors.add(field.label() + " tối đa " + MAX_TEXT_LENGTH + " ký tự.");
             } else if (field.integer()) {
                 Integer number = parseInt(value);
                 if (number == null || number < field.min() || number > field.max()) {
@@ -123,6 +135,18 @@ public final class ItemForm {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    private static boolean fitsMoneyFormat(BigDecimal value) {
+        BigDecimal normalized = value.stripTrailingZeros();
+        return normalized.scale() <= MONEY_SCALE
+                && (long) normalized.precision() - normalized.scale() <= MONEY_INTEGER_DIGITS;
+    }
+
+    /** Lỗi của phần mô tả đã ghép (tình trạng + thông tin khác), null nếu hợp lệ. */
+    public static String descriptionError(String description) {
+        return description != null && description.length() > MAX_DESCRIPTION_LENGTH
+                ? "Mô tả tối đa " + MAX_DESCRIPTION_LENGTH + " ký tự." : null;
     }
 
     private static Integer parseInt(String text) {

@@ -310,6 +310,10 @@ public class SellerController {
     private boolean checkForm(ItemType type, Map<String, String> attrs) {
         List<String> errors = ItemForm.validate(type, txtItemName.getText(), txtStartingPrice.getText(),
                 cbCondition.getValue(), attrs);
+        String descriptionError = ItemForm.descriptionError(currentDescription());
+        if (descriptionError != null) {
+            errors.add(descriptionError);
+        }
         if (!errors.isEmpty()) {
             showItemMessage(String.join("\n", errors), true);
             return false;
