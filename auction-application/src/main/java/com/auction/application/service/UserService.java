@@ -12,11 +12,14 @@ import com.auction.domain.model.user.Seller;
 import com.auction.domain.model.user.User;
 
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class UserService {
 
     private final UserRepository userRepository;
     private final BlockListRepository blockList;
+    private final Map<String, String> usernames = new ConcurrentHashMap<>();
 
     public UserService(UserRepository userRepository, BlockListRepository blockList) {
         this.userRepository = userRepository;
@@ -70,6 +73,26 @@ public class UserService {
                 : new Bidder(user.getId(), user.getUsername(), user.getPasswordHash(), user.getEmail());
         userRepository.save(switched);
         return switched;
+    }
+
+    /**
+     * Tên đăng nhập để hiển thị thay cho id. Tên không đổi sau khi đăng ký nên nhớ lại được, tránh
+     * đọc database cho từng bid. Trả null nếu id null, trả chính id nếu không tìm thấy tài khoản.
+     */
+    public String displayName(String userId) {
+        if (userId == null) {
+            return null;
+        }
+        String cached = usernames.get(userId);
+        if (cached != null) {
+            return cached;
+        }
+        return userRepository.findById(userId)
+                .map(user -> {
+                    usernames.put(userId, user.getUsername());
+                    return user.getUsername();
+                })
+                .orElse(userId);
     }
 
     public boolean isBlocked(String userId) {

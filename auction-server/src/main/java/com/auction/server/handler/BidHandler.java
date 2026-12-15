@@ -48,7 +48,8 @@ public class BidHandler extends HandlerSupport {
                 required(request, r.auctionId(), "auctionId"),
                 user,
                 required(request, r.amount(), "amount")
-            )
+            ),
+            bidderId -> user.getUsername()
         );
     }
 

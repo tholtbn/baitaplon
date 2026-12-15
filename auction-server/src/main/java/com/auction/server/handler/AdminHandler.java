@@ -30,7 +30,11 @@ public class AdminHandler extends HandlerSupport {
     Object listUsers(Request request, ClientSession session) {
         User admin = currentUser(request, session);
         return new UserListResponse(
-            userService.listUsers(admin).stream().map(DtoMapper::toUserDto).toList()
+            userService
+                .listUsers(admin)
+                .stream()
+                .map(u -> DtoMapper.toUserDto(u, userService.isBlocked(u.getId())))
+                .toList()
         );
     }
 

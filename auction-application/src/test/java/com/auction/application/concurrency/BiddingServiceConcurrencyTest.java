@@ -160,6 +160,11 @@ class BiddingServiceConcurrencyTest {
                 bids.remove(bidderId);
             }
         }
+
+        @Override
+        public void deleteByBidderId(String bidderId) {
+            data.values().forEach(bids -> bids.remove(bidderId));
+        }
     }
 
     private static final class InMemoryAuctions implements AuctionRepository {

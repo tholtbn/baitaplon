@@ -56,4 +56,12 @@ public class JdbcAutoBidRepository implements AutoBidRepository {
             return null;
         });
     }
+
+    @Override
+    public void deleteByBidderId(String bidderId) {
+        db.withConnection(c -> {
+            dao.deleteByBidderId(c, bidderId);
+            return null;
+        });
+    }
 }

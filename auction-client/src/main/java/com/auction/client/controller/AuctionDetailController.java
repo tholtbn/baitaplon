@@ -209,7 +209,8 @@ public class AuctionDetailController {
             currentAuction = new AuctionDto(
                     currentAuction.id(), currentAuction.item(), currentAuction.sellerId(),
                     currentAuction.status(), data.currentPrice(), data.leaderId(),
-                    currentAuction.startTime(), data.endTime(), currentAuction.bidCount() + 1
+                    currentAuction.startTime(), data.endTime(), currentAuction.bidCount() + 1,
+                    currentAuction.sellerName(), bid.bidderName()
             );
             lblEndTime.setText("Kết thúc lúc: " + Formats.dateTime(data.endTime()));
         }
@@ -223,7 +224,8 @@ public class AuctionDetailController {
         currentAuction = new AuctionDto(
                 currentAuction.id(), currentAuction.item(), currentAuction.sellerId(),
                 currentAuction.status(), currentAuction.currentPrice(), currentAuction.leaderId(),
-                currentAuction.startTime(), data.newEndTime(), currentAuction.bidCount()
+                currentAuction.startTime(), data.newEndTime(), currentAuction.bidCount(),
+                currentAuction.sellerName(), currentAuction.leaderName()
         );
         lblEndTime.setText("Kết thúc lúc: " + Formats.dateTime(data.newEndTime()));
         lblNotice.setText("Anti-sniping: Phiên đấu giá vừa được gia hạn thêm thời gian!");

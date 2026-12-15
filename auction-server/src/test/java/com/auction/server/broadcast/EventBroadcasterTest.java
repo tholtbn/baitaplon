@@ -23,7 +23,10 @@ class EventBroadcasterTest {
     private static final Instant T = Instant.parse("2026-12-08T12:55:00Z");
 
     private final SessionRegistry registry = new SessionRegistry();
-    private final EventBroadcaster broadcaster = new EventBroadcaster(registry);
+    private final EventBroadcaster broadcaster = new EventBroadcaster(
+        registry,
+        id -> id == null ? null : "name-" + id
+    );
     private final RecordingSession watcher = new RecordingSession(registry);
     private final RecordingSession other = new RecordingSession(registry);
 
@@ -47,6 +50,7 @@ class EventBroadcasterTest {
         assertEquals("b1", payload.bid().id());
         assertEquals(0, new BigDecimal("250.50").compareTo(payload.currentPrice()));
         assertEquals("u9", payload.leaderId());
+        assertEquals("name-u9", payload.bid().bidderName());
         assertEquals(T.plusSeconds(300), payload.endTime());
     }
 
@@ -66,6 +70,7 @@ class EventBroadcasterTest {
             (ServerEvent) MessageCodec.decodeServerMessage(watcher.sentLines.get(1))
         ).payloadAs(AuctionFinishedPayload.class);
         assertEquals("u9", finished.winnerId());
+        assertEquals("name-u9", finished.winnerName());
     }
 
     @Test

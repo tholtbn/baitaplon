@@ -1,6 +1,5 @@
 package com.auction.server.handler;
 
-import com.auction.application.mapper.DtoMapper;
 import com.auction.application.service.AuctionService;
 import com.auction.application.service.AuthService;
 import com.auction.contract.protocol.MessageType;
@@ -76,7 +75,7 @@ public class AuctionHandler extends HandlerSupport {
         String auctionId = auctionId(request);
         return new BidHistoryResponse(
             auctionId,
-            DtoMapper.toBidDtos(auctionService.getBidHistory(auctionId))
+            views.toBidDtos(auctionService.getBidHistory(auctionId))
         );
     }
 

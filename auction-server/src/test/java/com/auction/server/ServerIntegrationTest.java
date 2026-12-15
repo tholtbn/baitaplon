@@ -475,6 +475,14 @@ class ServerIntegrationTest {
         assertError(ErrorCode.FORBIDDEN, bob.call(MessageType.LIST_USERS, null));
 
         ok(admin.call(MessageType.BLOCK_USER, new UserIdRequest(bobId)));
+        assertTrue(
+            ok(admin.call(MessageType.LIST_USERS, null))
+                .payloadAs(UserListResponse.class)
+                .users()
+                .stream()
+                .filter(UserDto::blocked)
+                .allMatch(u -> u.id().equals(bobId))
+        );
         assertError(ErrorCode.UNAUTHENTICATED, bob.call(MessageType.LIST_AUCTIONS, null));
         assertError(
             ErrorCode.FORBIDDEN,
@@ -617,7 +625,60 @@ class ServerIntegrationTest {
         );
     }
 
+    @Test
+    void invalidDataIsReportedAsValidationNotInternalError() throws Exception {
+        TestClient seller = userClient("seller", Role.SELLER);
+        TestClient bob = userClient("bob", Role.BIDDER);
+        String auctionId = runningAuction(seller).id();
+        ok(bob.call(MessageType.PLACE_BID, new PlaceBidRequest(auctionId, money("100"))));
+
+        for (String amount : List.of("100.001", "100000000000000000000")) {
+            assertError(ErrorCode.VALIDATION,
+                    bob.call(MessageType.PLACE_BID, new PlaceBidRequest(auctionId, money(amount))));
+        }
+        assertError(ErrorCode.VALIDATION, seller.call(MessageType.CREATE_ITEM,
+                new ItemRequest(null, ItemType.ART, "n".repeat(300), "d", money("1"),
+                        Map.of("artist", "a", "creationYear", "2000"))));
+    }
+
+    @Test
+    void responsesCarryUsernamesForDisplay() throws Exception {
+        TestClient seller = userClient("seller", Role.SELLER);
+        TestClient bob = userClient("bob", Role.BIDDER);
+        String auctionId = runningAuction(seller).id();
+        BidDto bid = ok(bob.call(MessageType.PLACE_BID,
+                new PlaceBidRequest(auctionId, money("150")))).payloadAs(BidDto.class);
+        assertEquals("bob", bid.bidderName());
+
+        AuctionDto auction = ok(bob.call(MessageType.GET_AUCTION,
+                new AuctionIdRequest(auctionId))).payloadAs(AuctionDto.class);
+        assertEquals("seller", auction.sellerName());
+        assertEquals("bob", auction.leaderName());
+        assertEquals("bob", ok(bob.call(MessageType.GET_BID_HISTORY,
+                new AuctionIdRequest(auctionId))).payloadAs(BidHistoryResponse.class)
+                .bids().get(0).bidderName());
+    }
+
     // ---------- chuyển chế độ mua/bán ----------
+
+    @Test
+    void switchingToSellingTurnsOffRunningAutoBids() throws Exception {
+        TestClient seller = userClient("seller", Role.SELLER);
+        TestClient lan = userClient("lan", Role.BIDDER);
+        TestClient bob = userClient("bob", Role.BIDDER);
+        String auctionId = runningAuction(seller).id();
+        ok(lan.call(MessageType.SET_AUTO_BID,
+                new SetAutoBidRequest(auctionId, money("500"), money("10"))));
+
+        ok(lan.call(MessageType.SWITCH_ROLE,
+                new com.auction.contract.request.SwitchRoleRequest(Role.SELLER)));
+        ok(bob.call(MessageType.PLACE_BID, new PlaceBidRequest(auctionId, money("150"))));
+
+        AuctionDto auction = ok(bob.call(MessageType.GET_AUCTION,
+                new AuctionIdRequest(auctionId))).payloadAs(AuctionDto.class);
+        assertEquals("bob", auction.leaderName());
+        assertEquals(0, money("150").compareTo(auction.currentPrice()));
+    }
 
     @Test
     void oneAccountCanSwitchBetweenBuyingAndSellingWithoutLoggingInAgain() throws Exception {

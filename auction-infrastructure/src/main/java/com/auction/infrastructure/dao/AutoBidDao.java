@@ -71,6 +71,10 @@ public class AutoBidDao {
         Jdbc.update(c, "DELETE FROM auto_bids WHERE auction_id = ?", auctionId);
     }
 
+    public void deleteByBidderId(Connection c, String bidderId) throws SQLException {
+        Jdbc.update(c, "DELETE FROM auto_bids WHERE bidder_id = ?", bidderId);
+    }
+
     private static AutoBidRow map(ResultSet rs) throws SQLException {
         return new AutoBidRow(
             rs.getString("auction_id"),

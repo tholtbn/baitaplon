@@ -18,6 +18,7 @@ import com.auction.contract.protocol.ServerEvent;
 import com.auction.server.network.ClientSession;
 import com.auction.server.network.SessionRegistry;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 
 /**
  * Observer: nghe event nghiệp vụ trên event bus và đẩy {@link ServerEvent} qua socket tới mọi
@@ -27,9 +28,12 @@ import java.util.Set;
 public class EventBroadcaster implements EventListener<DomainEvent> {
 
     private final SessionRegistry registry;
+    private final UnaryOperator<String> nameOf;
 
-    public EventBroadcaster(SessionRegistry registry) {
+    /** @param nameOf đổi id người dùng thành tên đăng nhập để client hiển thị */
+    public EventBroadcaster(SessionRegistry registry, UnaryOperator<String> nameOf) {
         this.registry = registry;
+        this.nameOf = nameOf;
     }
 
     @Override
@@ -44,17 +48,17 @@ public class EventBroadcaster implements EventListener<DomainEvent> {
         }
         String line = MessageCodec.encode(message);
         for (ClientSession session : subscribers) {
-            session.sendLine(line); // sendLine tự đóng kết nối hỏng, không ném exception
+            session.sendLine(line); // chỉ xếp hàng đợi: không chờ mạng, không ném exception
         }
     }
 
-    static ServerEvent toServerEvent(DomainEvent event) {
+    private ServerEvent toServerEvent(DomainEvent event) {
         if (event instanceof BidPlacedEvent e) {
             return ServerEvent.of(
                 EventType.BID_PLACED,
                 new BidPlacedPayload(
                     e.auctionId(),
-                    DtoMapper.toBidDto(e.bid()),
+                    DtoMapper.toBidDto(e.bid(), nameOf),
                     e.currentPrice(),
                     e.leaderId(),
                     e.endTime(),
@@ -83,7 +87,8 @@ public class EventBroadcaster implements EventListener<DomainEvent> {
                     e.auctionId(),
                     e.winnerId(),
                     e.finalPrice(),
-                    e.occurredAt()
+                    e.occurredAt(),
+                    nameOf.apply(e.winnerId())
                 )
             );
         } else if (event instanceof AuctionCanceledEvent e) {

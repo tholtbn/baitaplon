@@ -64,7 +64,7 @@ nhận được Response `BAD_REQUEST` đúng `requestId` của mình. Nếu c�
 | `REGISTER`        | Công khai                   | `RegisterRequest`                | `UserDto`                        | Trùng username → `CONFLICT`                                                                                                                                                                                                                          |
 | `LOGIN`           | Công khai                   | `LoginRequest`                   | `LoginResponse`                  | Sai tài khoản/mật khẩu → `UNAUTHENTICATED`                                                                                                                                                                                                           |
 | `LOGOUT`          | Đăng nhập                   | –                                | –                                | Hủy token, hủy mọi subscription của kết nối                                                                                                                                                                                                          |
-| `SWITCH_ROLE`     | Đăng nhập                   | `SwitchRoleRequest`              | `UserDto`                        | Chuyển chế độ mua (`BIDDER`) / bán (`SELLER`), token giữ nguyên. Admin → `FORBIDDEN`; role khác → `VALIDATION`                                                                                                                                       |
+| `SWITCH_ROLE`     | Đăng nhập                   | `SwitchRoleRequest`              | `UserDto`                        | Chuyển chế độ mua (`BIDDER`) / bán (`SELLER`), token giữ nguyên. Chuyển sang bán thì tắt mọi auto-bid của tài khoản. Admin → `FORBIDDEN`; role khác → `VALIDATION`                                                                                                                                       |
 | `PING`            | Công khai                   | –                                | `PongResponse`                   | Giữ kết nối; có giờ server                                                                                                                                                                                                                           |
 | `LIST_AUCTIONS`   | Đăng nhập                   | `ListAuctionsRequest` (tùy chọn) | `AuctionListResponse`            | Lọc theo `status`, `mine`                                                                                                                                                                                                                            |
 | `GET_AUCTION`     | Đăng nhập                   | `AuctionIdRequest`               | `AuctionDto`                     |                                                                                                                                                                                                                                                      |
@@ -86,6 +86,11 @@ nhận được Response `BAD_REQUEST` đúng `requestId` của mình. Nếu c�
 | `UNBLOCK_USER`    | ADMIN                       | `UserIdRequest`                  | –                                | Mở khóa tài khoản                                                                                                                                                                                                                                    |
 
 Payload là object JSON; lệnh không có payload thì bỏ trường `payload` hoặc để `null`.
+
+`AuctionDto.sellerName`, `AuctionDto.leaderName`, `BidDto.bidderName` và
+`AuctionFinishedPayload.winnerName` là tên đăng nhập, **chỉ để hiển thị**; so sánh danh tính luôn dùng id.
+`UserDto.blocked` chỉ có ý nghĩa trong kết quả `LIST_USERS`. Tiền có tối đa 2 chữ số thập phân và 17 chữ số
+phần nguyên, sai → `VALIDATION`.
 
 ## 5. Event server đẩy
 
@@ -169,8 +174,8 @@ Thiếu khóa hoặc sai kiểu → `VALIDATION` (do `ItemFactory`).
 Đặt giá thành công, rồi mọi client đang subscribe nhận event:
 ```json
 → {"requestId":"2","type":"PLACE_BID","token":"7f3c...","payload":{"auctionId":"a1","amount":"150.00"}}
-← {"requestId":"2","success":true,"payload":{"id":"b9","auctionId":"a1","bidderId":"u1","amount":"150.00","placedAt":"2026-01-01T19:59:50Z"}}
-← {"eventType":"BID_PLACED","payload":{"auctionId":"a1","bid":{"id":"b9","auctionId":"a1","bidderId":"u1","amount":"150.00","placedAt":"2026-01-01T19:59:50Z"},"currentPrice":"150.00","leaderId":"u1","endTime":"2026-01-01T20:01:00Z","occurredAt":"2026-01-01T19:59:50Z"}}
+← {"requestId":"2","success":true,"payload":{"id":"b9","auctionId":"a1","bidderId":"u1","amount":"150.00","placedAt":"2026-01-01T19:59:50Z","bidderName":"lan"}}
+← {"eventType":"BID_PLACED","payload":{"auctionId":"a1","bid":{"id":"b9","auctionId":"a1","bidderId":"u1","amount":"150.00","placedAt":"2026-01-01T19:59:50Z","bidderName":"lan"},"currentPrice":"150.00","leaderId":"u1","endTime":"2026-01-01T20:01:00Z","occurredAt":"2026-01-01T19:59:50Z"}}
 ← {"eventType":"AUCTION_EXTENDED","payload":{"auctionId":"a1","previousEndTime":"2026-01-01T20:00:00Z","newEndTime":"2026-01-01T20:01:00Z","occurredAt":"2026-01-01T19:59:50Z"}}
 ```
 
