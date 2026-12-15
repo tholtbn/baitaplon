@@ -662,7 +662,7 @@ class ServerIntegrationTest {
     // ---------- chuyển chế độ mua/bán ----------
 
     @Test
-    void switchingToSellingTurnsOffRunningAutoBids() throws Exception {
+    void autoBidKeepsRunningAfterSwitchingToSelling() throws Exception {
         TestClient seller = userClient("seller", Role.SELLER);
         TestClient lan = userClient("lan", Role.BIDDER);
         TestClient bob = userClient("bob", Role.BIDDER);
@@ -676,8 +676,8 @@ class ServerIntegrationTest {
 
         AuctionDto auction = ok(bob.call(MessageType.GET_AUCTION,
                 new AuctionIdRequest(auctionId))).payloadAs(AuctionDto.class);
-        assertEquals("bob", auction.leaderName());
-        assertEquals(0, money("150").compareTo(auction.currentPrice()));
+        assertEquals("lan", auction.leaderName());
+        assertEquals(0, money("160").compareTo(auction.currentPrice()));
     }
 
     @Test

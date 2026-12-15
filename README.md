@@ -60,8 +60,15 @@ Tùy chọn khi chạy server:
 - Đăng ký chỉ cần tên đăng nhập, email đúng định dạng (`ten@gmail.com`, `ten@congty.com.vn`) và mật
   khẩu 6–64 ký tự không dấu. Ô mật khẩu cảnh báo ngay nếu đang bật bộ gõ tiếng Việt (Telex/VNI).
 - Một tài khoản dùng được cả để mua và để bán: nút **Chuyển sang Bán hàng** / **Chuyển sang Đấu giá** ở
-  thanh trên cùng (lệnh `SWITCH_ROLE`). Người bán không đặt giá được phiên của chính mình.
+  thanh trên cùng (lệnh `SWITCH_ROLE`). Người bán không đặt giá được phiên của chính mình. Auto-Bid đã bật vẫn tiếp tục chạy khi chuyển sang bán.
 - Tài khoản quản trị không tự đăng ký được; dùng `admin / admin123`.
+
+## Kết thúc phiên, quản trị và mất kết nối
+
+- Phiên FINISHED có người thắng: người thắng (hoặc admin) mở lại phiên và bấm **Xác nhận thanh toán** để
+  chuyển sang PAID.
+- Admin khóa/mở khóa tài khoản ở tab **Danh Sách Người Dùng**.
+- Mất kết nối: client hiện thanh đỏ và tự kết nối lại. Nếu server đã khởi động lại thì phải đăng nhập lại.
 
 ## Kiểm thử
 
@@ -75,7 +82,6 @@ Tùy chọn khi chạy server:
 | Pattern | Ở đâu |
 |---|---|
 | Singleton | `AppConfig`, `DataSourceProvider` (server), `ServerConnection` (client) |
-| Factory Method | `ItemFactory` tạo Electronics/Art/Vehicle |
+| Factory Method | `ItemCreator.newItem`, lớp con `ElectronicsCreator`/`ArtCreator`/`VehicleCreator`; `ItemFactory` chọn creator theo loại |
 | Observer | `InMemoryEventBus` + `EventBroadcaster` đẩy event qua socket |
-| Strategy | `AntiSnipingPolicy` (luật gia hạn phiên) |
 | Command | `CommandHandler` theo từng `MessageType` trong `CommandDispatcher` |

@@ -99,14 +99,6 @@ public class AutoBidService {
         }
     }
 
-    /**
-     * Tắt mọi auto-bid của một người, dùng khi tài khoản chuyển sang chế độ bán: ở chế độ đó không
-     * được đặt giá nên hệ thống cũng không được đặt giá thay. Các bid đã đặt vẫn giữ nguyên.
-     */
-    public void removeAllAutoBids(String bidderId) {
-        autoBidRepository.deleteByBidderId(bidderId);
-    }
-
     public List<AutoBid> getAutoBids(String auctionId) {
         return autoBidRepository.findByAuctionId(auctionId);
     }

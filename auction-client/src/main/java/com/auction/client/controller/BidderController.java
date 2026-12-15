@@ -17,8 +17,6 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
-import javafx.scene.control.Alert;
-import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
@@ -114,13 +112,6 @@ public class BidderController implements ConnectionListener {
     /** Chuyển tài khoản sang chế độ bán ngay trong ứng dụng (không cần đăng ký tài khoản khác). */
     @FXML
     private void handleSwitchToSelling() {
-        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
-                "Chuyển sang chế độ bán? Các Auto-Bid đang bật của bạn sẽ bị tắt; những giá đã đặt vẫn giữ nguyên.",
-                ButtonType.YES, ButtonType.NO);
-        confirm.setHeaderText(null);
-        if (confirm.showAndWait().orElse(ButtonType.NO) != ButtonType.YES) {
-            return;
-        }
         authApi.switchRole(Role.SELLER)
                 .thenAccept(user -> FxThread.run(SceneNavigator::routeAfterLogin))
                 .exceptionally(ex -> {

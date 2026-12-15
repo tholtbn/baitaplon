@@ -15,7 +15,7 @@ import org.slf4j.LoggerFactory;
  * mvn -pl auction-server exec:java -Dexec.args="9090"       (cổng khác)
  * </pre>
  *
- * Database mặc định: H2 file {@code ./data/auctiondb}; đổi bằng {@code -Dauction.db.url=...}.
+ * Database mặc định: H2 file {@code ~/.auction-system/auctiondb}; đổi bằng {@code -Dauction.db.url=...}.
  */
 public final class ServerMain {
 

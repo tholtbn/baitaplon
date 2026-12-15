@@ -82,7 +82,7 @@ public final class ServerBootstrap implements AutoCloseable {
         eventBus.register(new EventBroadcaster(sessions, users::displayName));
 
         AuctionViews views = new AuctionViews(items, users);
-        new AuthHandler(auth, users, autoBids, sessions, clock).registerTo(dispatcher);
+        new AuthHandler(auth, users, sessions, clock).registerTo(dispatcher);
         new AuctionHandler(auth, auctions, views).registerTo(dispatcher);
         new BidHandler(auth, bidding, autoBids).registerTo(dispatcher);
         new ItemHandler(auth, items, new ItemFactory(), config.ids()).registerTo(dispatcher);
