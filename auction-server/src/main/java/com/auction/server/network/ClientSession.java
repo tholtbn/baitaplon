@@ -16,27 +16,38 @@ import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * Một kết nối client. Chạy trên luồng riêng: đọc từng dòng JSON, giải mã thành {@link Request},
- * giao cho {@link CommandDispatcher}, rồi gửi {@link Response} về. Event realtime do luồng khác gửi
- * qua {@link #send}, nên mọi thao tác ghi socket đều {@code synchronized}.
+ * giao cho {@link CommandDispatcher}, rồi gửi {@link Response} về.
+ *
+ * <p>Mọi dòng gửi đi (Response lẫn event realtime) chỉ được xếp vào {@link #outbox}; một luồng ghi
+ * riêng của kết nối lấy ra và ghi socket. Nhờ vậy luồng đang xử lý đặt giá không bao giờ phải chờ
+ * một client mạng chậm hoặc bị treo. Client đọc quá chậm làm đầy hàng đợi thì bị ngắt kết nối.
  */
 public class ClientSession implements Runnable {
 
     private static final Logger log = LoggerFactory.getLogger(ClientSession.class);
+
+    /** Số dòng chờ gửi tối đa của một client trước khi bị coi là treo. */
+    static final int MAX_PENDING_LINES = 10_000;
 
     private final Socket socket;
     private final SessionRegistry registry;
     private final CommandDispatcher dispatcher;
     private final Set<String> subscribedAuctions = ConcurrentHashMap.newKeySet();
 
-    private BufferedWriter writer;
+    private final BlockingQueue<String> outbox = new LinkedBlockingQueue<>(MAX_PENDING_LINES);
+    private final AtomicBoolean closed = new AtomicBoolean();
+
+    private volatile Thread writerThread;
     private volatile String userId;
-    private volatile boolean closed;
 
     public ClientSession(Socket socket, SessionRegistry registry, CommandDispatcher dispatcher) {
         this.socket = socket;
@@ -49,16 +60,12 @@ public class ClientSession implements Runnable {
         registry.register(this);
         try {
             socket.setSoTimeout(Protocol.IDLE_TIMEOUT_SECONDS * 1000);
-            synchronized (this) {
-                writer = new BufferedWriter(
-                    new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8)
-                );
-            }
+            startWriter();
             BufferedReader reader = new BufferedReader(
                 new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8)
             );
             String line;
-            while (!closed && (line = reader.readLine()) != null) {
+            while (!closed.get() && (line = reader.readLine()) != null) {
                 if (!line.isBlank()) {
                     send(handleLine(line));
                 }
@@ -66,7 +73,7 @@ public class ClientSession implements Runnable {
         } catch (SocketTimeoutException e) {
             log.info("Closing idle connection {}", remoteAddress());
         } catch (IOException e) {
-            if (!closed) {
+            if (!closed.get()) {
                 log.debug("Connection {} lost: {}", remoteAddress(), e.getMessage());
             }
         } finally {
@@ -93,27 +100,60 @@ public class ClientSession implements Runnable {
         sendLine(MessageCodec.encode(message));
     }
 
-    /** Gửi một dòng JSON đã mã hóa sẵn (broadcaster mã hóa một lần cho mọi người nhận). */
-    public synchronized void sendLine(String line) {
-        if (closed || writer == null) {
+    /**
+     * Xếp một dòng JSON đã mã hóa sẵn vào hàng đợi gửi (broadcaster mã hóa một lần cho mọi người
+     * nhận). Trả về ngay, không chờ mạng. Thứ tự gửi đúng bằng thứ tự gọi.
+     */
+    public void sendLine(String line) {
+        if (closed.get()) {
             return;
         }
+        if (!outbox.offer(line)) {
+            log.warn("Client {} reads too slowly, closing connection", remoteAddress());
+            close();
+        }
+    }
+
+    private void startWriter() throws IOException {
+        BufferedWriter writer = new BufferedWriter(
+            new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8)
+        );
+        Thread thread = new Thread(
+            () -> writeLoop(writer),
+            Thread.currentThread().getName() + "-writer"
+        );
+        thread.setDaemon(true);
+        writerThread = thread;
+        thread.start();
+    }
+
+    private void writeLoop(BufferedWriter writer) {
         try {
-            writer.write(line);
-            writer.write('\n');
-            writer.flush();
+            while (!closed.get()) {
+                writer.write(outbox.take());
+                writer.write('\n');
+                if (outbox.isEmpty()) {
+                    writer.flush(); // gộp nhiều dòng liên tiếp vào một lần gửi
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt(); // close() yêu cầu dừng
         } catch (IOException e) {
             log.debug("Cannot write to {}: {}", remoteAddress(), e.getMessage());
             close();
         }
     }
 
+    /** Đóng kết nối, gọi nhiều lần hay từ nhiều luồng đều an toàn. */
     public void close() {
-        if (closed) {
+        if (!closed.compareAndSet(false, true)) {
             return;
         }
-        closed = true;
         registry.unregister(this);
+        Thread writer = writerThread;
+        if (writer != null) {
+            writer.interrupt(); // đang chờ outbox.take()
+        }
         try {
             socket.close();
         } catch (IOException ignored) {
@@ -122,7 +162,7 @@ public class ClientSession implements Runnable {
     }
 
     public boolean isClosed() {
-        return closed;
+        return closed.get();
     }
 
     public String getUserId() {

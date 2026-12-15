@@ -18,6 +18,9 @@ hành vi; khi có mâu thuẫn, sửa cả hai nơi trong cùng một commit.
 | Trường null    | Bị bỏ khỏi JSON; trường lạ bị bỏ qua (cho phép thêm trường mà không vỡ client cũ)                     |
 | Treo kết nối   | Client gửi `PING` mỗi ~20 giây; server đóng kết nối nếu im lặng quá 60 giây                           |
 
+Server không bao giờ chờ một client chậm: mỗi kết nối có hàng đợi gửi riêng. Client không đọc kịp, để
+dồn quá 10 000 dòng, sẽ bị server ngắt kết nối; client kết nối lại theo mục 7.
+
 ## 2. Ba loại dòng
 
 ```
