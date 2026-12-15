@@ -52,6 +52,7 @@
                         </HBox>
                         <Label fx:id="lblEndTime" text="Kết thúc lúc: --" style="-fx-text-fill: #64748b; -fx-font-size: 12px;"/>
                         <Label fx:id="lblNotice" text="" wrapText="true" style="-fx-text-fill: #d97706; -fx-font-weight: bold;"/>
+                        <Button fx:id="btnPay" text="Xác nhận thanh toán" onAction="#handlePay" styleClass="primary-btn" visible="false" managed="false"/>
                     </VBox>
 
                     <!-- Khung đặt giá (chỉ hiện với BIDDER): 2 cách đặt giá tách thành 2 tab độc lập,
@@ -117,7 +118,7 @@
                     <TableView fx:id="tblBids" VBox.vgrow="ALWAYS">
                         <columns>
                             <TableColumn fx:id="colTime" text="Thời gian" prefWidth="160"/>
-                            <TableColumn fx:id="colBidder" text="Người đặt (ID)" prefWidth="180"/>
+                            <TableColumn fx:id="colBidder" text="Người đặt" prefWidth="180"/>
                             <TableColumn fx:id="colAmount" text="Số tiền đặt" prefWidth="180"/>
                         </columns>
                     </TableView>

@@ -1,6 +1,8 @@
 package com.auction.client.controller;
 
+import com.auction.client.model.LiveAuction;
 import com.auction.client.model.SessionContext;
+import com.auction.client.network.ConnectionListener;
 import com.auction.client.network.ServerConnection;
 import com.auction.client.service.AuctionApi;
 import com.auction.client.util.ErrorMessages;
@@ -20,7 +22,7 @@ import com.auction.contract.vocab.Role;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 import javafx.animation.Animation;
@@ -33,7 +35,9 @@ import javafx.fxml.FXML;
 import javafx.scene.chart.LineChart;
 import javafx.scene.chart.NumberAxis;
 import javafx.scene.chart.XYChart;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
@@ -42,7 +46,11 @@ import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 import javafx.util.StringConverter;
 
-public class AuctionDetailController {
+/**
+ * Màn hình đấu giá trực tiếp. Controller chỉ nhận thao tác và vẽ lại; việc ghép ảnh chụp, lịch sử
+ * và event realtime nằm ở {@link LiveAuction}.
+ */
+public class AuctionDetailController implements ConnectionListener {
 
     @FXML private Label lblTitle;
     @FXML private Label lblStatus;
@@ -57,6 +65,7 @@ public class AuctionDetailController {
     @FXML private Label lblCountdown;
     @FXML private Label lblEndTime;
     @FXML private Label lblNotice;
+    @FXML private Button btnPay;
 
     @FXML private VBox boxBidControls;
     @FXML private TextField txtBidAmount;
@@ -86,7 +95,11 @@ public class AuctionDetailController {
     private final List<Runnable> unsubscribers = new ArrayList<>();
 
     private String auctionId;
-    private AuctionDto currentAuction;
+    private LiveAuction live = new LiveAuction();
+    private boolean online = true;
+    private boolean placingBid;
+    private boolean settingAutoBid;
+    private boolean paying;
     private Timeline countdownTimer;
     private Runnable onBackCallback;
 
@@ -101,7 +114,7 @@ public class AuctionDetailController {
         }
 
         colTime.setCellValueFactory(c -> new SimpleStringProperty(Formats.timeOnly(c.getValue().placedAt())));
-        colBidder.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().bidderId()));
+        colBidder.setCellValueFactory(c -> new SimpleStringProperty(displayName(c.getValue())));
         colAmount.setCellValueFactory(c -> new SimpleStringProperty(Formats.money(c.getValue().amount())));
         tblBids.setItems(bidItems);
 
@@ -127,8 +140,16 @@ public class AuctionDetailController {
         cleanupListeners();
         registerRealtimeListeners();
 
+        reload();
+    }
+
+    /** Đăng ký event trước, lấy lịch sử sau nên không lỡ bid nào; LiveAuction tự loại bid trùng. */
+    private void reload() {
         auctionApi.subscribe(auctionId)
-                .thenAccept(dto -> FxThread.run(() -> applyAuctionState(dto)))
+                .thenAccept(dto -> FxThread.run(() -> {
+                    live.applySnapshot(dto);
+                    render();
+                }))
                 .exceptionally(ex -> {
                     ErrorMessages.showAlert("Lỗi tải phiên đấu giá", ex);
                     return null;
@@ -136,10 +157,8 @@ public class AuctionDetailController {
 
         auctionApi.getBidHistory(auctionId)
                 .thenAccept(res -> FxThread.run(() -> {
-                    List<BidDto> sorted = new ArrayList<>(res.bids());
-                    sorted.sort(Comparator.comparing(BidDto::placedAt).reversed());
-                    bidItems.setAll(sorted);
-                    rebuildChart(res.bids());
+                    live.applyHistory(res.bids());
+                    render();
                 }))
                 .exceptionally(ex -> {
                     ErrorMessages.showAlert("Lỗi tải lịch sử đặt giá", ex);
@@ -147,105 +166,160 @@ public class AuctionDetailController {
                 });
     }
 
-    private void applyAuctionState(AuctionDto dto) {
-        this.currentAuction = dto;
-        lblTitle.setText("Phiên #" + dto.id());
-        lblItemName.setText(dto.item().name());
-        lblItemType.setText("Loại sản phẩm: " + dto.item().type());
-        lblDescription.setText(dto.item().description());
+    // ---------- vẽ màn hình từ LiveAuction ----------
 
-        if (dto.item().attributes() != null && !dto.item().attributes().isEmpty()) {
-            String attrs = dto.item().attributes().entrySet().stream()
-                    .map(e -> e.getKey() + ": " + e.getValue())
-                    .collect(Collectors.joining(" | "));
-            lblAttributes.setText("Thuộc tính: " + attrs);
-        } else {
-            lblAttributes.setText("Thuộc tính: Không có");
+    private void render() {
+        renderBids();
+        renderControls();
+        if (!live.isLoaded()) {
+            return;
         }
+        AuctionDto dto = live.snapshot();
+        lblTitle.setText("Phiên: " + dto.item().name());
+        lblItemName.setText(dto.item().name());
+        lblItemType.setText("Loại sản phẩm: " + dto.item().type() + " | Người bán: " + dto.sellerName());
+        lblDescription.setText(dto.item().description());
+        lblAttributes.setText("Thuộc tính: " + describeAttributes(dto));
 
-        lblCurrentPrice.setText(Formats.money(dto.currentPrice()));
-        lblLeader.setText("Người dẫn đầu: " + (dto.leaderId() != null ? dto.leaderId() : "Chưa có"));
-        lblEndTime.setText("Kết thúc lúc: " + Formats.dateTime(dto.endTime()));
-        updateStatusBadge(dto.status());
+        lblCurrentPrice.setText(Formats.money(live.price()));
+        lblLeader.setText((isDecided() ? "Người thắng: " : "Người dẫn đầu: ")
+                + live.leaderName().orElse("Chưa có"));
+        lblEndTime.setText("Kết thúc lúc: " + Formats.dateTime(live.endTime()));
+        renderStatusBadge();
         updateCountdownLabel();
     }
 
-    private void updateStatusBadge(AuctionStatus status) {
-        lblStatus.setText(status.name());
-        boolean running = status == AuctionStatus.RUNNING;
-        lblStatus.setStyle(running
-                ? "-fx-background-color: #16a34a; -fx-text-fill: white; -fx-padding: 4 10; -fx-background-radius: 4; -fx-font-weight: bold;"
-                : "-fx-background-color: #64748b; -fx-text-fill: white; -fx-padding: 4 10; -fx-background-radius: 4; -fx-font-weight: bold;");
-        btnPlaceBid.setDisable(!running);
-        btnSetAutoBid.setDisable(!running);
+    private boolean isDecided() {
+        return live.status() == AuctionStatus.FINISHED || live.status() == AuctionStatus.PAID;
     }
 
-    private void rebuildChart(List<BidDto> bids) {
-        priceSeries.getData().clear();
-        bids.stream()
-                .sorted(Comparator.comparing(BidDto::placedAt))
-                .forEach(b -> priceSeries.getData().add(
-                        new XYChart.Data<>(b.placedAt().toEpochMilli(), b.amount())));
+    private static String describeAttributes(AuctionDto dto) {
+        if (dto.item().attributes() == null || dto.item().attributes().isEmpty()) {
+            return "Không có";
+        }
+        return dto.item().attributes().entrySet().stream()
+                .map(e -> e.getKey() + ": " + e.getValue())
+                .collect(Collectors.joining(" | "));
     }
+
+    private void renderStatusBadge() {
+        lblStatus.setText(live.status().name());
+        String color = live.isRunning() ? "#16a34a" : "#64748b";
+        lblStatus.setStyle("-fx-background-color: " + color + "; -fx-text-fill: white; "
+                + "-fx-padding: 4 10; -fx-background-radius: 4; -fx-font-weight: bold;");
+    }
+
+    private void renderControls() {
+        boolean canBid = online && live.isRunning();
+        btnPlaceBid.setDisable(!canBid || placingBid);
+        btnSetAutoBid.setDisable(!canBid || settingAutoBid);
+        btnRemoveAutoBid.setDisable(!canBid);
+
+        boolean canPay = live.canBePaidBy(SessionContext.currentUser());
+        btnPay.setVisible(canPay);
+        btnPay.setManaged(canPay);
+        btnPay.setDisable(!online || paying);
+    }
+
+    /** Bảng: mới nhất ở trên. Biểu đồ: theo giá tăng dần. Trường hợp thường gặp chỉ thêm phần mới. */
+    private void renderBids() {
+        List<BidDto> ascending = live.bidsAscending();
+        int shown = bidItems.size();
+        boolean onlyAppended = shown <= ascending.size()
+                && (shown == 0 || ascending.get(shown - 1).id().equals(bidItems.get(0).id()));
+        if (!onlyAppended) {
+            bidItems.clear();
+            priceSeries.getData().clear();
+            shown = 0;
+        }
+        List<BidDto> added = new ArrayList<>(ascending.subList(shown, ascending.size()));
+        for (BidDto bid : added) {
+            priceSeries.getData().add(
+                    new XYChart.Data<>(bid.placedAt().toEpochMilli(), bid.amount()));
+        }
+        Collections.reverse(added);
+        bidItems.addAll(0, added);
+    }
+
+    private static String displayName(BidDto bid) {
+        return bid.bidderName() != null ? bid.bidderName() : bid.bidderId();
+    }
+
+    // ---------- event realtime ----------
 
     private void registerRealtimeListeners() {
+        unsubscribers.add(conn.on(EventType.AUCTION_STARTED, this::onAuctionStarted));
         unsubscribers.add(conn.on(EventType.BID_PLACED, this::onBidPlaced));
         unsubscribers.add(conn.on(EventType.AUCTION_EXTENDED, this::onAuctionExtended));
         unsubscribers.add(conn.on(EventType.AUCTION_FINISHED, this::onAuctionFinished));
         unsubscribers.add(conn.on(EventType.AUCTION_CANCELED, this::onAuctionCanceled));
     }
 
+    private void onAuctionStarted(ServerEvent event) {
+        AuctionLifecyclePayload data = event.payloadAs(AuctionLifecyclePayload.class);
+        if (!data.auctionId().equals(auctionId)) return;
+
+        live.applyStarted();
+        lblNotice.setText("Phiên đã bắt đầu, mời đặt giá!");
+        render();
+    }
+
     private void onBidPlaced(ServerEvent event) {
         BidPlacedPayload data = event.payloadAs(BidPlacedPayload.class);
         if (!data.auctionId().equals(auctionId)) return;
 
-        BidDto bid = data.bid();
-        lblCurrentPrice.setText(Formats.money(data.currentPrice()));
-        lblLeader.setText("Người dẫn đầu: " + (data.leaderId() != null ? data.leaderId() : bid.bidderId()));
-        bidItems.add(0, bid);
-        priceSeries.getData().add(new XYChart.Data<>(bid.placedAt().toEpochMilli(), bid.amount()));
-
-        if (currentAuction != null && data.endTime() != null) {
-            currentAuction = new AuctionDto(
-                    currentAuction.id(), currentAuction.item(), currentAuction.sellerId(),
-                    currentAuction.status(), data.currentPrice(), data.leaderId(),
-                    currentAuction.startTime(), data.endTime(), currentAuction.bidCount() + 1,
-                    currentAuction.sellerName(), bid.bidderName()
-            );
-            lblEndTime.setText("Kết thúc lúc: " + Formats.dateTime(data.endTime()));
+        live.applyBidPlaced(data);
+        if (live.status() == AuctionStatus.RUNNING) {
+            live.leaderName().ifPresent(leader -> lblNotice.setText(
+                    "Giá mới nhất: " + Formats.money(live.price()) + " từ " + leader));
         }
-        lblNotice.setText("Có lượt đặt giá mới: " + Formats.money(bid.amount()) + " từ " + bid.bidderId());
+        render();
     }
 
     private void onAuctionExtended(ServerEvent event) {
         AuctionExtendedPayload data = event.payloadAs(AuctionExtendedPayload.class);
-        if (!data.auctionId().equals(auctionId) || currentAuction == null) return;
+        if (!data.auctionId().equals(auctionId)) return;
 
-        currentAuction = new AuctionDto(
-                currentAuction.id(), currentAuction.item(), currentAuction.sellerId(),
-                currentAuction.status(), currentAuction.currentPrice(), currentAuction.leaderId(),
-                currentAuction.startTime(), data.newEndTime(), currentAuction.bidCount(),
-                currentAuction.sellerName(), currentAuction.leaderName()
-        );
-        lblEndTime.setText("Kết thúc lúc: " + Formats.dateTime(data.newEndTime()));
+        live.applyExtended(data);
         lblNotice.setText("Anti-sniping: Phiên đấu giá vừa được gia hạn thêm thời gian!");
+        render();
     }
 
     private void onAuctionFinished(ServerEvent event) {
         AuctionFinishedPayload data = event.payloadAs(AuctionFinishedPayload.class);
         if (!data.auctionId().equals(auctionId)) return;
 
-        updateStatusBadge(AuctionStatus.FINISHED);
-        String winner = data.winnerId() != null ? data.winnerId() : "Không có người thắng";
-        lblNotice.setText("Phiên đã kết thúc! Người thắng: " + winner + " - Giá chốt: " + Formats.money(data.finalPrice()));
+        live.applyFinished(data);
+        lblNotice.setText(live.leaderName()
+                .map(winner -> "Phiên đã kết thúc! Người thắng: " + winner
+                        + " - Giá chốt: " + Formats.money(live.price()))
+                .orElse("Phiên đã kết thúc, không có người đặt giá."));
+        render();
     }
 
     private void onAuctionCanceled(ServerEvent event) {
         AuctionLifecyclePayload data = event.payloadAs(AuctionLifecyclePayload.class);
         if (!data.auctionId().equals(auctionId)) return;
 
-        updateStatusBadge(AuctionStatus.CANCELED);
+        live.applyCanceled();
         lblNotice.setText("Phiên đấu giá đã bị hủy lúc " + Formats.timeOnly(data.occurredAt()));
+        render();
+    }
+
+    // ---------- mất / có lại kết nối ----------
+
+    @Override
+    public void onDisconnected(String reason) {
+        online = false;
+        renderControls();
+    }
+
+    /** Server không nhớ đăng ký theo dõi của kết nối cũ, nên phải đăng ký và tải lại. */
+    @Override
+    public void onReconnected() {
+        online = true;
+        renderControls();
+        reload();
     }
 
     private void startCountdownTimer() {
@@ -255,12 +329,16 @@ public class AuctionDetailController {
     }
 
     private void updateCountdownLabel() {
-        if (currentAuction == null) return;
-        if (currentAuction.status() != AuctionStatus.RUNNING) {
-            lblCountdown.setText("Đã đóng");
-            return;
-        }
-        lblCountdown.setText(Formats.countdown(currentAuction.endTime(), SessionContext.estimatedServerNow()));
+        if (!live.isLoaded()) return;
+        Instant now = SessionContext.estimatedServerNow();
+        lblCountdown.setText(switch (live.status()) {
+            case OPEN -> now.isBefore(live.snapshot().startTime())
+                    ? "Chưa bắt đầu (còn " + Formats.countdown(live.snapshot().startTime(), now) + ")"
+                    : "Sắp bắt đầu...";
+            case RUNNING -> Formats.countdown(live.endTime(), now);
+            case FINISHED, PAID -> "Đã kết thúc";
+            case CANCELED -> "Đã hủy";
+        });
     }
 
     @FXML
@@ -268,19 +346,18 @@ public class AuctionDetailController {
         lblBidError.setText("");
         try {
             BigDecimal amount = new BigDecimal(txtBidAmount.getText().trim());
-            btnPlaceBid.setDisable(true);
+            placingBid = true;
+            renderControls();
             auctionApi.placeBid(auctionId, amount)
-                    .thenAccept(bid -> FxThread.run(() -> {
-                        txtBidAmount.clear();
-                        btnPlaceBid.setDisable(false);
-                    }))
-                    .exceptionally(ex -> {
-                        FxThread.run(() -> {
-                            btnPlaceBid.setDisable(false);
+                    .whenComplete((bid, ex) -> FxThread.run(() -> {
+                        placingBid = false;
+                        renderControls();
+                        if (ex == null) {
+                            txtBidAmount.clear();
+                        } else {
                             lblBidError.setText(ErrorMessages.from(ex));
-                        });
-                        return null;
-                    });
+                        }
+                    }));
         } catch (NumberFormatException e) {
             lblBidError.setText("Vui lòng nhập số tiền hợp lệ.");
         }
@@ -302,20 +379,19 @@ public class AuctionDetailController {
             lblAutoBidError.setText("Giá tối đa và bước giá phải lớn hơn 0.");
             return;
         }
-        btnSetAutoBid.setDisable(true);
+        settingAutoBid = true;
+        renderControls();
         auctionApi.setAutoBid(auctionId, maxBid, increment)
-                .thenAccept(res -> FxThread.run(() -> {
-                    btnSetAutoBid.setDisable(false);
-                    lblAutoBidStatus.setText("Auto-Bid đang bật: tối đa " + Formats.money(res.maxBid())
-                            + ", mỗi lần +" + Formats.money(res.increment()));
-                }))
-                .exceptionally(ex -> {
-                    FxThread.run(() -> {
-                        btnSetAutoBid.setDisable(false);
+                .whenComplete((res, ex) -> FxThread.run(() -> {
+                    settingAutoBid = false;
+                    renderControls();
+                    if (ex == null) {
+                        lblAutoBidStatus.setText("Auto-Bid đang bật: tối đa " + Formats.money(res.maxBid())
+                                + ", mỗi lần +" + Formats.money(res.increment()));
+                    } else {
                         lblAutoBidError.setText(ErrorMessages.from(ex));
-                    });
-                    return null;
-                });
+                    }
+                }));
     }
 
 
@@ -330,6 +406,35 @@ public class AuctionDetailController {
                 });
     }
 
+
+    /** Người thắng (hoặc Admin) xác nhận thanh toán: FINISHED → PAID. */
+    @FXML
+    private void handlePay() {
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                "Xác nhận đã thanh toán " + Formats.money(live.price()) + " cho sản phẩm \""
+                        + live.snapshot().item().name() + "\"?",
+                ButtonType.YES, ButtonType.NO);
+        confirm.setHeaderText(null);
+        if (confirm.showAndWait().orElse(ButtonType.NO) == ButtonType.YES) {
+            pay();
+        }
+    }
+
+    private void pay() {
+        paying = true;
+        renderControls();
+        auctionApi.payAuction(auctionId)
+                .whenComplete((paid, ex) -> FxThread.run(() -> {
+                    paying = false;
+                    if (ex == null) {
+                        live.applySnapshot(paid);
+                        lblNotice.setText("Đã thanh toán thành công.");
+                    } else {
+                        ErrorMessages.showAlert("Không thanh toán được", ex);
+                    }
+                    render();
+                }));
+    }
 
     @FXML
     private void handleBack() {
