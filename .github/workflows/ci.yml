@@ -17,16 +17,34 @@ jobs:
           java-version: '21'
           cache: maven
 
+      # Tải thư viện qua mirror Maven Central của Google thay vì repo.maven.apache.org
+      # (máy chạy CI của GitHub hay bị repo.maven.apache.org trả về 429 / not found).
+      - name: Use Maven Central mirror
+        run: |
+          mkdir -p ~/.m2
+          cat > ~/.m2/settings.xml <<'EOF'
+          <settings>
+            <mirrors>
+              <mirror>
+                <id>google-maven-central</id>
+                <mirrorOf>central</mirrorOf>
+                <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+              </mirror>
+            </mirrors>
+          </settings>
+          EOF
+
       - name: Build and test
         run: |
           for attempt in 1 2 3; do
             echo "=== Attempt $attempt ==="
-            if mvn -B -Dmaven.wagon.http.retryHandler.count=5 clean verify; then
+            # -U: không dùng lại kết quả "not found" đã lưu từ lần thử trước
+            if mvn -B -U -Dmaven.wagon.http.retryHandler.count=5 clean verify; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
-              echo "Build failed, retrying in 30s..."
-              sleep 30
+              echo "Build failed, retrying in $((attempt * 90))s..."
+              sleep $((attempt * 90))
             fi
           done
           exit 1
