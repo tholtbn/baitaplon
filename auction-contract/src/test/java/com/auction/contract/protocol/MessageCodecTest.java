@@ -64,7 +64,7 @@ class MessageCodecTest {
         String ok = MessageCodec.encode(Response.ok("r1", null));
         String error = MessageCodec.encode(Response.error("r2", ErrorCode.INVALID_BID, "too low"));
         BidDto bid = new BidDto("b1", "a1", "u2", new BigDecimal("150.00"),
-                Instant.parse("2026-01-01T19:59:50Z"));
+                Instant.parse("2026-01-01T19:59:50Z"), "lan");
         String event = MessageCodec.encode(ServerEvent.of(EventType.BID_PLACED,
                 new BidPlacedPayload("a1", bid, bid.amount(), "u2",
                         Instant.parse("2026-01-01T20:01:00Z"), Instant.parse("2026-01-01T19:59:50Z"))));

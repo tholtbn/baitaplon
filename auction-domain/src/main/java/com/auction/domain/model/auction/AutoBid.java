@@ -11,8 +11,8 @@ public record AutoBid(
 
     public AutoBid {
         Guard.requireNotBlank(bidderId, "bidderId");
-        Guard.requirePositive(maxBid, "maxBid");
-        Guard.requirePositive(increment, "increment");
+        Guard.requireMoney(maxBid, "maxBid");
+        Guard.requireMoney(increment, "increment");
         Guard.requireNonNull(registeredAt, "registeredAt");
         if (increment.compareTo(maxBid) > 0) {
             throw new ValidationException("increment must not exceed maxBid");

@@ -19,7 +19,7 @@ public class Electronics extends Item {
             String brand,
             int warrantyMonths) {
         super(id, sellerId, name, description, startingPrice);
-        this.brand = Guard.requireNotBlank(brand, "brand");
+        this.brand = requireDetail(brand, "brand");
         this.warrantyMonths = Guard.requireAtLeast(warrantyMonths, 0, "warrantyMonths");
     }
 

@@ -1,65 +1,48 @@
 package com.auction.server.network;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.net.Socket;
+import com.auction.server.support.RecordingSession;
 import java.util.Set;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 class SessionRegistryTest {
 
+    private final SessionRegistry registry = new SessionRegistry();
+    private final RecordingSession s1 = new RecordingSession(registry);
+    private final RecordingSession s2 = new RecordingSession(registry);
+
     @Test
-    void subscribeAndUnsubscribeShouldManageAuctionSubscribers() {
-        SessionRegistry registry = new SessionRegistry();
-        ClientSession s1 = new ClientSession(new Socket(), registry);
-        ClientSession s2 = new ClientSession(new Socket(), registry);
+    void subscribeAndUnsubscribe() {
+        registry.subscribe("a1", s1);
+        registry.subscribe("a1", s2);
+        assertEquals(Set.of(s1, s2), registry.subscribersOf("a1"));
+        assertEquals(Set.of("a1"), s1.subscribedAuctions());
 
-        registry.subscribe("auction-1", s1);
-        registry.subscribe("auction-1", s2);
-
-        Set<ClientSession> subscribers = registry.getSubscribers("auction-1");
-        assertNotNull(subscribers);
-        assertEquals(2, subscribers.size());
-        assertTrue(subscribers.contains(s1));
-        assertTrue(subscribers.contains(s2));
-        assertTrue(s1.getSubscribedAuctions().contains("auction-1"));
-
-        registry.unsubscribe("auction-1", s1);
-        subscribers = registry.getSubscribers("auction-1");
-        assertEquals(1, subscribers.size());
-        assertFalse(subscribers.contains(s1));
-        assertTrue(subscribers.contains(s2));
-        assertFalse(s1.getSubscribedAuctions().contains("auction-1"));
-
-        registry.removeSessionCompletely(s2);
-        subscribers = registry.getSubscribers("auction-1");
-        assertTrue(subscribers == null || subscribers.isEmpty());
-        assertTrue(s2.getSubscribedAuctions().isEmpty());
+        registry.unsubscribe("a1", s1);
+        assertEquals(Set.of(s2), registry.subscribersOf("a1"));
+        assertTrue(s1.subscribedAuctions().isEmpty());
     }
 
     @Test
-    void removeSessionCompletelyShouldDetachFromAllSubscribedAuctions() {
-        SessionRegistry registry = new SessionRegistry();
-        ClientSession session = new ClientSession(new Socket(), registry);
+    void unregisterRemovesEverySubscription() {
+        registry.register(s1);
+        registry.subscribe("a1", s1);
+        registry.subscribe("a2", s1);
 
-        registry.subscribe("auction-a", session);
-        registry.subscribe("auction-b", session);
+        registry.unregister(s1);
 
-        registry.removeSessionCompletely(session);
-
-        assertTrue(registry.getSubscribers("auction-a").isEmpty());
-        assertTrue(registry.getSubscribers("auction-b").isEmpty());
-        assertTrue(session.getSubscribedAuctions().isEmpty());
+        assertTrue(registry.subscribersOf("a1").isEmpty());
+        assertTrue(registry.subscribersOf("a2").isEmpty());
+        assertTrue(registry.allSessions().isEmpty());
     }
 
     @Test
-    void shouldHandleUnknownAuctionAndUnsubscribeGracefully() {
-        SessionRegistry registry = new SessionRegistry();
-        ClientSession session = new ClientSession(new Socket(), registry);
-
-        assertTrue(registry.getSubscribers("non-existent").isEmpty());
-        assertDoesNotThrow(() -> registry.unsubscribe("non-existent", session));
-        assertDoesNotThrow(() -> registry.removeSessionCompletely(null));
+    void unknownAuctionAndRepeatedUnsubscribeAreHarmless() {
+        assertTrue(registry.subscribersOf("nope").isEmpty());
+        assertDoesNotThrow(() -> registry.unsubscribe("nope", s1));
+        assertDoesNotThrow(() -> registry.unregister(null));
     }
 }

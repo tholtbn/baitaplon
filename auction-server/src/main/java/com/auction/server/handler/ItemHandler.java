@@ -1,91 +1,88 @@
 package com.auction.server.handler;
 
+import com.auction.application.factory.ItemFactory;
+import com.auction.application.mapper.DtoMapper;
+import com.auction.application.port.IdGenerator;
+import com.auction.application.service.AuthService;
+import com.auction.application.service.ItemService;
+import com.auction.application.service.Permissions;
+import com.auction.contract.protocol.MessageType;
+import com.auction.contract.protocol.Request;
+import com.auction.contract.request.ItemIdRequest;
+import com.auction.contract.request.ItemRequest;
+import com.auction.contract.response.ItemListResponse;
+import com.auction.domain.model.item.Item;
+import com.auction.domain.model.user.User;
+import com.auction.server.dispatch.CommandDispatcher;
 import com.auction.server.network.ClientSession;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 
-import java.math.BigDecimal;
-import java.util.Objects;
+/** LIST_MY_ITEMS, CREATE_ITEM, UPDATE_ITEM, DELETE_ITEM (chỉ Seller). */
+public class ItemHandler extends HandlerSupport {
 
-public class ItemHandler {
-    private final Object itemService; // Thay bằng ItemService thật khi tầng application ổn định
+    private final ItemService itemService;
+    private final ItemFactory itemFactory;
+    private final IdGenerator ids;
 
-    public ItemHandler(Object itemService) {
-        this.itemService = Objects.requireNonNull(itemService, "itemService must not be null");
+    public ItemHandler(
+        AuthService authService,
+        ItemService itemService,
+        ItemFactory itemFactory,
+        IdGenerator ids
+    ) {
+        super(authService);
+        this.itemService = itemService;
+        this.itemFactory = itemFactory;
+        this.ids = ids;
     }
 
-    public JsonObject handleCreateItem(JsonObject req, ClientSession session) {
-        String sellerId = requireAuthenticatedUserId(session);
-        String name = requireNonBlankString(req, "name");
-        String type = requireNonBlankString(req, "type");
-        BigDecimal startingPrice = requirePositiveAmount(req, "startingPrice");
-        String description = optionalString(req, "description", "");
-
-        // TODO: Gọi ItemService tạo item, ví dụ:
-        // var item = ((ItemService) itemService).createItem(sellerId, name, description, startingPrice, type);
-
-        JsonObject data = new JsonObject();
-        data.addProperty("sellerId", sellerId);
-        data.addProperty("name", name);
-        data.addProperty("description", description);
-        data.addProperty("startingPrice", startingPrice);
-        data.addProperty("type", type);
-        return data;
+    public void registerTo(CommandDispatcher dispatcher) {
+        dispatcher.register(MessageType.LIST_MY_ITEMS, this::listMine);
+        dispatcher.register(MessageType.CREATE_ITEM, this::create);
+        dispatcher.register(MessageType.UPDATE_ITEM, this::update);
+        dispatcher.register(MessageType.DELETE_ITEM, this::delete);
     }
 
-    private String requireAuthenticatedUserId(ClientSession session) {
-        if (session == null) {
-            throw new IllegalArgumentException("Session is required");
-        }
-        String userId = session.getUserId();
-        if (userId == null || userId.isBlank()) {
-            throw new IllegalStateException("Session is not authenticated");
-        }
-        return userId;
+    Object listMine(Request request, ClientSession session) {
+        User user = currentUser(request, session);
+        return new ItemListResponse(
+            itemService.listMyItems(user).stream().map(DtoMapper::toItemDto).toList()
+        );
     }
 
-    private String requireNonBlankString(JsonObject req, String field) {
-        if (req == null || !req.has(field)) {
-            throw new IllegalArgumentException(field + " is required");
-        }
-        JsonElement el = req.get(field);
-        if (el == null || el.isJsonNull() || !el.isJsonPrimitive()) {
-            throw new IllegalArgumentException(field + " must be a string");
-        }
-        String value = el.getAsString().trim();
-        if (value.isEmpty()) {
-            throw new IllegalArgumentException(field + " must not be blank");
-        }
-        return value;
+    Object create(Request request, ClientSession session) {
+        User user = currentUser(request, session);
+        Permissions.requireSeller(user); // kiểm tra quyền trước khi dựng sản phẩm
+        ItemRequest r = payload(request, ItemRequest.class);
+        Item item = itemFactory.create(
+            required(request, r.type(), "type"),
+            ids.newId(),
+            user.getId(),
+            r.name(),
+            r.description(),
+            r.startingPrice(),
+            r.attributes()
+        );
+        return DtoMapper.toItemDto(itemService.createItem(user, item));
     }
 
-    private String optionalString(JsonObject req, String field, String defaultValue) {
-        if (req == null || !req.has(field)) {
-            return defaultValue;
-        }
-        JsonElement el = req.get(field);
-        if (el == null || el.isJsonNull() || !el.isJsonPrimitive()) {
-            return defaultValue;
-        }
-        return el.getAsString();
+    /** Sửa tên, mô tả, giá khởi điểm. Loại sản phẩm và thuộc tính riêng giữ nguyên. */
+    Object update(Request request, ClientSession session) {
+        User user = currentUser(request, session);
+        ItemRequest r = payload(request, ItemRequest.class);
+        Item updated = itemService.updateItem(
+            user,
+            required(request, r.itemId(), "itemId"),
+            r.name(),
+            r.description(),
+            r.startingPrice()
+        );
+        return DtoMapper.toItemDto(updated);
     }
 
-    private BigDecimal requirePositiveAmount(JsonObject req, String field) {
-        if (req == null || !req.has(field)) {
-            throw new IllegalArgumentException(field + " is required");
-        }
-        JsonElement el = req.get(field);
-        if (el == null || el.isJsonNull() || !el.isJsonPrimitive()) {
-            throw new IllegalArgumentException(field + " must be a number");
-        }
-        try {
-            BigDecimal value = el.getAsBigDecimal();
-            if (value == null || value.compareTo(BigDecimal.ZERO) <= 0) {
-                throw new IllegalArgumentException(field + " must be greater than 0");
-            }
-            return value;
-        } catch (NumberFormatException ex) {
-            throw new IllegalArgumentException(field + " is not a valid number");
-        }
+    Object delete(Request request, ClientSession session) {
+        User user = currentUser(request, session);
+        ItemIdRequest r = payload(request, ItemIdRequest.class);
+        itemService.deleteItem(user, required(request, r.itemId(), "itemId"));
+        return null;
     }
 }

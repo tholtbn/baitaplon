@@ -9,3 +9,5 @@ target/
 logs/
 *.mv.db
 *.trace.db
+# Database H2 của server khi chạy thật
+data/

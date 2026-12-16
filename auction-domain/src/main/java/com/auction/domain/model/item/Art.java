@@ -19,7 +19,7 @@ public class Art extends Item {
             String artist,
             int creationYear) {
         super(id, sellerId, name, description, startingPrice);
-        this.artist = Guard.requireNotBlank(artist, "artist");
+        this.artist = requireDetail(artist, "artist");
         this.creationYear = Guard.requireAtLeast(creationYear, 1, "creationYear");
     }
 
