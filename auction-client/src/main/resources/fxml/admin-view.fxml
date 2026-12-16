@@ -4,7 +4,7 @@
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
 
-<BorderPane prefWidth="1050" prefHeight="680"
+<BorderPane prefWidth="1240" prefHeight="720"
             xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="com.auction.client.controller.AdminController">
 
@@ -12,7 +12,7 @@
     <top>
         <HBox alignment="CENTER_LEFT" spacing="12" style="-fx-background-color: #1e293b; -fx-padding: 12 20;">
             <Button text="← Quay lại" onAction="#handleBack"/>
-            <Label text="Quản Trị Hệ Thống (Admin Dashboard)" style="-fx-text-fill: white; -fx-font-size: 18px; -fx-font-weight: bold;"/>
+            <Label text="Quản Trị Hệ Thống (Admin Dashboard)" style="-fx-text-fill: white; -fx-font-size: 22px; -fx-font-weight: bold;"/>
             <Region HBox.hgrow="ALWAYS"/>
             <Button text="Làm mới dữ liệu" onAction="#handleRefresh"/>
             <Label fx:id="lblUserInfo" style="-fx-text-fill: #cbd5e1;"/>
@@ -30,18 +30,25 @@
             <Tab text="1. Danh Sách Người Dùng">
                 <VBox spacing="10" style="-fx-padding: 12;">
                     <HBox alignment="CENTER_LEFT" spacing="10">
-                        <Label text="Tất cả tài khoản trong hệ thống" style="-fx-font-size: 15px; -fx-font-weight: bold;"/>
+                        <Label text="Tất cả tài khoản trong hệ thống" style="-fx-font-size: 18px; -fx-font-weight: bold;"/>
                         <Region HBox.hgrow="ALWAYS"/>
                         <Label fx:id="lblUserCount" text="Tổng: 0 tài khoản" style="-fx-font-weight: bold; -fx-text-fill: #2563eb;"/>
                     </HBox>
                     <TableView fx:id="tblUsers" VBox.vgrow="ALWAYS">
                         <columns>
-                            <TableColumn fx:id="colUserId" text="ID Người dùng" prefWidth="180"/>
-                            <TableColumn fx:id="colUsername" text="Tên đăng nhập" prefWidth="200"/>
-                            <TableColumn fx:id="colEmail" text="Email" prefWidth="260"/>
-                            <TableColumn fx:id="colRole" text="Vai trò (Role)" prefWidth="140"/>
+                            <TableColumn fx:id="colUserId" text="ID Người dùng" prefWidth="210"/>
+                            <TableColumn fx:id="colUsername" text="Tên đăng nhập" prefWidth="235"/>
+                            <TableColumn fx:id="colEmail" text="Email" prefWidth="305"/>
+                            <TableColumn fx:id="colRole" text="Vai trò (Role)" prefWidth="165"/>
+                            <TableColumn fx:id="colUserStatus" text="Trạng thái" prefWidth="140"/>
                         </columns>
                     </TableView>
+                    <HBox alignment="CENTER_LEFT" spacing="10">
+                        <Button fx:id="btnBlockUser" text="Khóa tài khoản" onAction="#handleBlockUser"
+                                style="-fx-background-color: #dc2626; -fx-text-fill: white; -fx-font-weight: bold;"/>
+                        <Button fx:id="btnUnblockUser" text="Mở khóa" onAction="#handleUnblockUser" styleClass="primary-btn"/>
+                        <Label fx:id="lblUserStatus" style="-fx-text-fill: #16a34a; -fx-font-weight: bold;"/>
+                    </HBox>
                 </VBox>
             </Tab>
 
@@ -49,7 +56,7 @@
             <Tab text="2. Giám Sát Phiên Đấu Giá">
                 <VBox spacing="10" style="-fx-padding: 12;">
                     <HBox alignment="CENTER_LEFT" spacing="10">
-                        <Label text="Toàn bộ phiên đấu giá trên sàn" style="-fx-font-size: 15px; -fx-font-weight: bold;"/>
+                        <Label text="Toàn bộ phiên đấu giá trên sàn" style="-fx-font-size: 18px; -fx-font-weight: bold;"/>
                         <Region HBox.hgrow="ALWAYS"/>
                         <Label text="Lọc trạng thái:"/>
                         <ComboBox fx:id="cbStatusFilter" prefWidth="160"/>
@@ -57,12 +64,12 @@
 
                     <TableView fx:id="tblAuctions" VBox.vgrow="ALWAYS">
                         <columns>
-                            <TableColumn fx:id="colAucId" text="Mã phiên" prefWidth="110"/>
-                            <TableColumn fx:id="colAucItem" text="Tên sản phẩm" prefWidth="210"/>
-                            <TableColumn fx:id="colAucSeller" text="Người bán (ID)" prefWidth="140"/>
-                            <TableColumn fx:id="colAucStatus" text="Trạng thái" prefWidth="120"/>
-                            <TableColumn fx:id="colAucPrice" text="Giá hiện tại" prefWidth="150"/>
-                            <TableColumn fx:id="colAucEnd" text="Kết thúc lúc" prefWidth="170"/>
+                            <TableColumn fx:id="colAucId" text="Mã phiên" prefWidth="130"/>
+                            <TableColumn fx:id="colAucItem" text="Tên sản phẩm" prefWidth="250"/>
+                            <TableColumn fx:id="colAucSeller" text="Người bán" prefWidth="165"/>
+                            <TableColumn fx:id="colAucStatus" text="Trạng thái" prefWidth="140"/>
+                            <TableColumn fx:id="colAucPrice" text="Giá hiện tại" prefWidth="175"/>
+                            <TableColumn fx:id="colAucEnd" text="Kết thúc lúc" prefWidth="200"/>
                         </columns>
                     </TableView>
 

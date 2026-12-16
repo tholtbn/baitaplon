@@ -2,25 +2,97 @@ package com.auction.client.view;
 
 import com.auction.client.controller.AdminController;
 import com.auction.client.controller.AuctionDetailController;
+import com.auction.client.controller.BidderController;
+import com.auction.client.controller.LoginController;
 import com.auction.client.controller.SellerController;
 import com.auction.client.model.SessionContext;
+import com.auction.client.network.ConnectionListener;
+import com.auction.client.network.ServerConnection;
+import com.auction.client.service.AuctionApi;
+import com.auction.client.util.ErrorMessages;
+import com.auction.client.util.FxThread;
 import com.auction.contract.dto.UserDto;
+import com.auction.contract.vocab.AuctionStatus;
 import java.io.IOException;
 import java.net.URL;
 import java.util.function.Consumer;
 import javafx.fxml.FXMLLoader;
+import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.control.Label;
+import javafx.scene.layout.BorderPane;
 import javafx.stage.Stage;
 
 public final class SceneNavigator {
     private static Stage primaryStage;
     private static Object activeController;
+    private static Label offlineBanner;
+    private static boolean online = true;
 
     private SceneNavigator() {}
 
     public static void init(Stage stage) {
         primaryStage = stage;
+        ServerConnection.getInstance().addConnectionListener(new ConnectionListener() {
+            @Override
+            public void onDisconnected(String reason) {
+                handleDisconnected(reason);
+            }
+
+            @Override
+            public void onReconnected() {
+                handleReconnected();
+            }
+        });
+    }
+
+    private static void handleDisconnected(String reason) {
+        setOnline(false);
+        if (SessionContext.isLoggedIn() && activeController instanceof ConnectionListener screen) {
+            screen.onDisconnected(reason);
+        }
+    }
+
+    /**
+     * Server khởi động lại thì token cũ mất hiệu lực. Thử một lệnh cần đăng nhập: còn hiệu lực thì cho
+     * màn hình hiện tại tải lại, hết hiệu lực thì về màn đăng nhập kèm lời giải thích.
+     */
+    private static void handleReconnected() {
+        setOnline(true);
+        String token = SessionContext.token();
+        if (token == null) {
+            return;
+        }
+        new AuctionApi().listAuctions(AuctionStatus.OPEN, true)
+                .whenComplete((ok, ex) -> FxThread.run(() -> {
+                    if (!token.equals(SessionContext.token())) {
+                        return; // người dùng đã đăng xuất hoặc đăng nhập lại trong lúc chờ
+                    }
+                    if (ErrorMessages.isUnauthenticated(ex)) {
+                        showLogin("Máy chủ đã khởi động lại hoặc tài khoản không còn hiệu lực. "
+                                + "Vui lòng đăng nhập lại.");
+                    } else if (ex == null && activeController instanceof ConnectionListener screen) {
+                        screen.onReconnected();
+                    }
+                }));
+    }
+
+    private static void setOnline(boolean value) {
+        online = value;
+        if (offlineBanner != null) {
+            boolean show = !online && SessionContext.isLoggedIn();
+            offlineBanner.setVisible(show);
+            offlineBanner.setManaged(show);
+        }
+    }
+
+    private static Label createOfflineBanner() {
+        Label banner = new Label("Mất kết nối tới máy chủ. Đang tự kết nối lại...");
+        banner.getStyleClass().add("offline-banner");
+        banner.setMaxWidth(Double.MAX_VALUE);
+        banner.setAlignment(Pos.CENTER);
+        return banner;
     }
 
     public static void navigate(String fxmlPath, String title) {
@@ -47,11 +119,16 @@ public final class SceneNavigator {
                 controllerInit.accept(controller);
             }
 
-            Scene scene = new Scene(root);
-            URL css = SceneNavigator.class.getResource("/css/style.css");
-            if (css != null) {
-                scene.getStylesheets().add(css.toExternalForm());
+            offlineBanner = createOfflineBanner();
+            setOnline(online);
+            BorderPane shell = new BorderPane(root);
+            shell.setTop(offlineBanner);
+            if (!online && controller instanceof ConnectionListener screen) {
+                screen.onDisconnected("Mất kết nối tới máy chủ");
             }
+
+            Scene scene = new Scene(shell);
+            AppStyle.apply(scene);
 
             primaryStage.setTitle(title);
             primaryStage.setScene(scene);
@@ -62,11 +139,17 @@ public final class SceneNavigator {
     }
 
     public static void showLogin() {
+        showLogin("");
+    }
+
+    private static void showLogin(String message) {
         SessionContext.clear();
-        navigate("/fxml/login.fxml", "Online Auction - Đăng nhập");
+        navigate("/fxml/login.fxml", "Online Auction - Đăng nhập",
+                (LoginController ctrl) -> ctrl.showMessage(message));
     }
 
     public static void routeAfterLogin() {
+        setOnline(ServerConnection.getInstance().isConnected());
         UserDto user = SessionContext.currentUser();
         if (user == null) {
             showLogin();
@@ -75,8 +158,17 @@ public final class SceneNavigator {
         switch (user.role()) {
             case SELLER -> showSellerDashboard();
             case ADMIN -> showAdminDashboard();
-            case BIDDER -> showAuctionDetail("1", SceneNavigator::showLogin);
+            case BIDDER -> showBidderDashboard();
         }
+    }
+
+    /** Màn hình chính của Bidder: danh sách phiên; chọn phiên để vào đấu giá, "Quay lại" về đây. */
+    public static void showBidderDashboard() {
+        navigate("/fxml/bidder-view.fxml", "Online Auction - Sàn Đấu Giá",
+                (BidderController ctrl) -> ctrl.setCallbacks(
+                        SceneNavigator::showLogin,
+                        auctionId -> showAuctionDetail(auctionId, SceneNavigator::showBidderDashboard)
+                ));
     }
 
     public static void showSellerDashboard() {
