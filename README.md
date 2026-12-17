@@ -3,6 +3,27 @@
 Bài tập lớn Lập trình nâng cao: hệ thống đấu giá Client–Server bằng Java 21, JavaFX, giao tiếp qua
 Socket (mỗi dòng một JSON) và lưu dữ liệu bằng H2.
 
+## Mô tả bài toán và phạm vi
+
+Hệ thống cho phép nhiều người dùng tham gia đấu giá trực tuyến cùng lúc. Người bán đăng sản phẩm và
+mở phiên; người mua đặt giá và thấy giá thay đổi theo thời gian thực; hệ thống tự đóng phiên và xác
+định người thắng. Bài toán trọng tâm là xử lý đúng khi nhiều người đặt giá đồng thời.
+
+- **Đối tượng sử dụng:** người mua (Bidder), người bán (Seller), quản trị viên (Admin).
+- **Trong phạm vi:** ứng dụng desktop theo mô hình Client–Server, chạy trên một máy hoặc mạng LAN.
+- **Ngoài phạm vi:** thanh toán qua ngân hàng/ví điện tử (chỉ xác nhận trạng thái PAID), giao hàng,
+  phiên bản web và mobile.
+
+## Công nghệ sử dụng
+
+| Thành phần | Công nghệ |
+|---|---|
+| Ngôn ngữ, build | Java 21, Maven (multi-module) |
+| Giao diện | JavaFX 21, FXML, CSS |
+| Giao tiếp | TCP Socket, JSON (Jackson) |
+| Cơ sở dữ liệu | H2 (nhúng, không cần cài riêng), JDBC |
+| Bảo mật | BCrypt để băm mật khẩu |
+| Kiểm thử, CI | JUnit 5, ArchUnit, GitHub Actions |
 ## Cấu trúc module
 
 | Module | Vai trò |
@@ -76,6 +97,35 @@ Tùy chọn khi chạy server:
 `ServerIntegrationTest`. Test tích hợp khởi động server thật và đóng vai nhiều client qua socket:
 đăng ký, đăng nhập, đặt giá, nhận event realtime, anti-sniping, auto-bid, đóng phiên, nhiều người
 đặt giá đồng thời. GitHub Actions chạy lệnh này mỗi lần push.
+## Chức năng đã hoàn thành
+
+**Tài khoản**
+- [x] Đăng ký, đăng nhập, đăng xuất
+- [x] Chuyển đổi giữa chế độ mua và bán
+
+**Người bán**
+- [x] Thêm, sửa, xóa sản phẩm (đồ điện tử, tác phẩm nghệ thuật, xe)
+- [x] Tạo và hủy phiên đấu giá
+
+**Người mua**
+- [x] Xem, lọc danh sách phiên theo trạng thái
+- [x] Đặt giá thủ công và tự động (Auto-Bid)
+- [x] Xem lịch sử đặt giá và biểu đồ giá theo thời gian thực
+- [x] Xác nhận thanh toán khi thắng phiên
+
+**Quản trị viên**
+- [x] Xem danh sách, khóa/mở khóa tài khoản
+- [x] Giám sát và hủy phiên đấu giá
+
+**Hệ thống**
+- [x] Tự động mở/đóng phiên, xác định người thắng
+- [x] Anti-sniping: gia hạn khi có người đặt giá ở những giây cuối
+- [x] Xử lý nhiều người đặt giá đồng thời
+- [x] Client tự kết nối lại khi mất mạng
+
+## Video demo
+
+https://drive.google.com/file/d/1sulnVSDh95u-47emhcOy9h5Au9H1KQcP/view?usp=sharing
 
 ## Design pattern
 
