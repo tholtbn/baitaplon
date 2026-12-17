@@ -36,18 +36,21 @@ class DtoMapperTest {
         auction.start(start);
         auction.placeBid("alice", money("120"), start.plusSeconds(5));
 
-        AuctionDto dto = DtoMapper.toAuctionDto(auction, TestData.phone("i1", "s1", "100"));
+        AuctionDto dto = DtoMapper.toAuctionDto(auction, TestData.phone("i1", "s1", "100"),
+                id -> "name-" + id);
 
         assertEquals(AuctionStatus.RUNNING, dto.status());
         assertEquals("alice", dto.leaderId());
         assertEquals(1, dto.bidCount());
         assertEquals(0, money("120").compareTo(dto.currentPrice()));
         assertEquals("i1", dto.item().id());
+        assertEquals("name-s1", dto.sellerName());
+        assertEquals("name-alice", dto.leaderName());
     }
 
     @Test
     void userDtoNeverContainsPasswordHash() {
         UserDto dto = DtoMapper.toUserDto(TestData.seller("s1"));
-        assertEquals(new UserDto("s1", "user-s1", "s1@test.com", Role.SELLER), dto);
+        assertEquals(new UserDto("s1", "user-s1", "s1@test.com", Role.SELLER, false), dto);
     }
 }

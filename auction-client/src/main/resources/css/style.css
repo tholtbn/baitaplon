@@ -1,27 +1,80 @@
+/* Cỡ chữ gốc: mọi thành phần không đặt cỡ riêng đều theo giá trị này. */
 .root {
     -fx-font-family: "Segoe UI", Arial, sans-serif;
+    -fx-font-size: 16px;
     -fx-background-color: #f4f6f9;
 }
 
+.label {
+    -fx-text-fill: #0f172a;
+}
+
 .title {
-    -fx-font-size: 22px;
+    -fx-font-size: 28px;
     -fx-font-weight: bold;
     -fx-text-fill: #1e293b;
+}
+
+.button {
+    -fx-font-weight: bold;
+    -fx-padding: 8 16;
+    -fx-cursor: hand;
 }
 
 .primary-btn {
     -fx-background-color: #2563eb;
     -fx-text-fill: white;
-    -fx-font-weight: bold;
-    -fx-padding: 8 16;
-    -fx-cursor: hand;
 }
 
 .primary-btn:hover {
     -fx-background-color: #1d4ed8;
 }
 
+.text-input {
+    -fx-padding: 8 10;
+}
+
+/* Ô nhập tiền: chữ to và đậm để dễ đọc số. */
+.money-field {
+    -fx-font-size: 19px;
+    -fx-font-weight: bold;
+}
+
+.tab-label {
+    -fx-font-weight: bold;
+}
+
+.table-view {
+    -fx-fixed-cell-size: 38px;
+}
+
+.table-view .column-header .label {
+    -fx-font-weight: bold;
+}
+
+.table-cell {
+    -fx-alignment: CENTER_LEFT;
+}
+
+.axis {
+    -fx-tick-label-font-size: 13px;
+    -fx-tick-label-fill: #334155;
+}
+
+.axis-label {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+}
+
 .error-label {
     -fx-text-fill: #dc2626;
-    -fx-font-size: 12px;
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+}
+
+.offline-banner {
+    -fx-background-color: #dc2626;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+    -fx-padding: 8;
 }

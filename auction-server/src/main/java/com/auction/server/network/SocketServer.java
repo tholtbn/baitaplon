@@ -1,82 +1,98 @@
 package com.auction.server.network;
 
 import com.auction.server.dispatch.CommandDispatcher;
-import com.auction.server.error.ExceptionMapper;
-
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.net.SocketException;
-import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+/**
+ * Socket server TCP: mỗi client một luồng riêng. Giao thức: mỗi dòng một JSON, UTF-8
+ * (xem docs/protocol.md).
+ */
 public class SocketServer {
-    private final int port;
-    private final SessionRegistry sessionRegistry;
+
+    private static final Logger log = LoggerFactory.getLogger(SocketServer.class);
+
+    private final int requestedPort;
+    private final SessionRegistry registry;
     private final CommandDispatcher dispatcher;
-    private final ExceptionMapper exceptionMapper;
-    private final ExecutorService threadPool;
+    private final AtomicInteger clientCounter = new AtomicInteger();
+    private final ExecutorService clientThreads = Executors.newCachedThreadPool(task -> {
+        Thread thread = new Thread(task, "client-" + clientCounter.incrementAndGet());
+        thread.setDaemon(true);
+        return thread;
+    });
 
-    private volatile boolean running = false;
-    private ServerSocket serverSocket;
+    private volatile ServerSocket serverSocket;
+    private Thread acceptThread;
 
-    public SocketServer(int port, SessionRegistry sessionRegistry) {
-        this(port, sessionRegistry, null, null);
-    }
-
-    public SocketServer(
-            int port,
-            SessionRegistry sessionRegistry,
-            CommandDispatcher dispatcher,
-            ExceptionMapper exceptionMapper
-    ) {
+    public SocketServer(int port, SessionRegistry registry, CommandDispatcher dispatcher) {
         if (port < 0 || port > 65535) {
             throw new IllegalArgumentException("Invalid port: " + port);
         }
-        this.port = port;
-        this.sessionRegistry = Objects.requireNonNull(sessionRegistry, "sessionRegistry");
+        this.requestedPort = port;
+        this.registry = registry;
         this.dispatcher = dispatcher;
-        this.exceptionMapper = exceptionMapper;
-        this.threadPool = Executors.newCachedThreadPool();
     }
 
-    public synchronized void start() throws Exception {
-        if (running) {
+    /** Mở cổng (cổng 0 = hệ điều hành tự chọn) rồi nhận kết nối trên một luồng nền. */
+    public synchronized void start() throws IOException {
+        if (serverSocket != null) {
             return;
         }
-        serverSocket = new ServerSocket(port);
-        running = true;
-        while (running) {
+        serverSocket = new ServerSocket(requestedPort);
+        acceptThread = new Thread(this::acceptLoop, "socket-accept");
+        acceptThread.start();
+        log.info("Listening on port {}", getPort());
+    }
+
+    private void acceptLoop() {
+        while (!serverSocket.isClosed()) {
             try {
-                Socket clientSocket = serverSocket.accept();
-                ClientSession session = createSession(clientSocket);
-                threadPool.submit(session);
-            } catch (SocketException e) {
-                if (!running) {
-                    break;
+                Socket socket = serverSocket.accept();
+                socket.setTcpNoDelay(true);
+                clientThreads.submit(new ClientSession(socket, registry, dispatcher));
+            } catch (IOException e) {
+                if (!serverSocket.isClosed()) {
+                    log.warn("Accept failed: {}", e.getMessage());
                 }
-                throw e;
             }
         }
     }
 
-    protected ClientSession createSession(Socket clientSocket) {
-        return new ClientSession(clientSocket, sessionRegistry, dispatcher, exceptionMapper);
+    public int getPort() {
+        ServerSocket current = serverSocket;
+        return current == null ? requestedPort : current.getLocalPort();
     }
 
-    public int getBoundPort() {
-        return serverSocket != null ? serverSocket.getLocalPort() : port;
+    /** Chờ tới khi server dừng (dùng cho ServerMain). */
+    public void awaitStop() throws InterruptedException {
+        Thread thread = acceptThread;
+        if (thread != null) {
+            thread.join();
+        }
     }
 
-    public void stop() {
-        running = false;
+    public synchronized void stop() {
         try {
-            if (serverSocket != null && !serverSocket.isClosed()) {
+            if (serverSocket != null) {
                 serverSocket.close();
             }
         } catch (IOException ignored) {
+            // đang dừng server
         }
-        threadPool.shutdownNow();
+        registry.allSessions().forEach(ClientSession::close);
+        clientThreads.shutdownNow();
+        try {
+            clientThreads.awaitTermination(2, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 }

@@ -47,7 +47,7 @@ class AuthServiceTest {
     void duplicateUsernameIsRejected() {
         auth.register("alice", "secret", "a@x.com", Role.BIDDER);
         assertThrows(DuplicateUserException.class,
-                () -> auth.register("alice", "other", "a2@x.com", Role.SELLER));
+                () -> auth.register("alice", "other1", "a2@x.com", Role.SELLER));
     }
 
     @Test
@@ -102,5 +102,15 @@ class AuthServiceTest {
     void missingOrUnknownTokenIsUnauthenticated() {
         assertThrows(AuthenticationException.class, () -> auth.authenticate(null));
         assertThrows(AuthenticationException.class, () -> auth.authenticate("no-such-token"));
+    }
+
+    @Test
+    void registrationValidatesFormatAndNormalizesEmail() {
+        User user = auth.register("dave", "secret1", "  Dave@Company.COM.vn ", null);
+        assertEquals("dave@company.com.vn", user.getEmail());
+
+        assertThrows(ValidationException.class, () -> auth.register("erin", "secret1", "erin-at-gmail", null));
+        assertThrows(ValidationException.class, () -> auth.register("erin", "mậtkhẩu1", "erin@gmail.com", null));
+        assertThrows(ValidationException.class, () -> auth.register("admin", "secret1", "x@gmail.com", null));
     }
 }

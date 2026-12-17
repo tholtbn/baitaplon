@@ -1,52 +1,43 @@
 package com.auction.server.dispatch;
 
+import com.auction.contract.protocol.MessageType;
+import com.auction.contract.protocol.Request;
+import com.auction.contract.protocol.Response;
+import com.auction.contract.vocab.ErrorCode;
+import com.auction.server.error.ExceptionMapper;
 import com.auction.server.network.ClientSession;
-
-import java.util.Locale;
+import java.util.EnumMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
 
+/** Controller trung tâm: chọn handler theo {@code MessageType} và luôn trả về đúng một Response. */
 public class CommandDispatcher {
 
-    public enum MessageType {
-        LOGIN,
-        REGISTER,
-        LIST_AUCTIONS,
-        GET_AUCTION,
-        CREATE_ITEM,
-        PLACE_BID,
-        SUBSCRIBE,
-        UNSUBSCRIBE
-    }
+    private final Map<MessageType, CommandHandler> handlers = new EnumMap<>(MessageType.class);
 
-    private final Map<String, CommandHandler> handlers = new ConcurrentHashMap<>();
-
-    public void register(String messageType, CommandHandler handler) {
-        if (messageType != null && !messageType.isBlank() && handler != null) {
-            handlers.put(normalizeType(messageType), handler);
+    public void register(MessageType type, CommandHandler handler) {
+        if (handlers.putIfAbsent(type, handler) != null) {
+            throw new IllegalStateException("Handler already registered for " + type);
         }
     }
 
-    public void register(MessageType messageType, CommandHandler handler) {
-        if (messageType != null && handler != null) {
-            handlers.put(messageType.name(), handler);
-        }
+    public Set<MessageType> registeredTypes() {
+        return Set.copyOf(handlers.keySet());
     }
 
-    public void dispatch(String messageType, String requestJson, ClientSession session) {
-        if (session == null) {
-            return;
+    public Response dispatch(Request request, ClientSession session) {
+        CommandHandler handler = handlers.get(request.type());
+        if (handler == null) {
+            return Response.error(
+                request.requestId(),
+                ErrorCode.BAD_REQUEST,
+                "Unsupported message type: " + request.type()
+            );
         }
-        String key = messageType != null ? normalizeType(messageType) : "";
-        CommandHandler handler = handlers.get(key);
-        if (handler != null) {
-            handler.handle(requestJson, session);
-        } else {
-            session.sendResponse("{\"status\":\"ERROR\",\"message\":\"Unknown command type\"}");
+        try {
+            return Response.ok(request.requestId(), handler.handle(request, session));
+        } catch (Exception e) {
+            return ExceptionMapper.toResponse(request.requestId(), e);
         }
-    }
-
-    private String normalizeType(String type) {
-        return type.trim().toUpperCase(Locale.ROOT);
     }
 }

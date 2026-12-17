@@ -18,6 +18,9 @@ hành vi; khi có mâu thuẫn, sửa cả hai nơi trong cùng một commit.
 | Trường null    | Bị bỏ khỏi JSON; trường lạ bị bỏ qua (cho phép thêm trường mà không vỡ client cũ)                     |
 | Treo kết nối   | Client gửi `PING` mỗi ~20 giây; server đóng kết nối nếu im lặng quá 60 giây                           |
 
+Server không bao giờ chờ một client chậm: mỗi kết nối có hàng đợi gửi riêng. Client không đọc kịp, để
+dồn quá 10 000 dòng, sẽ bị server ngắt kết nối; client kết nối lại theo mục 7.
+
 ## 2. Ba loại dòng
 
 ```
@@ -61,6 +64,7 @@ nhận được Response `BAD_REQUEST` đúng `requestId` của mình. Nếu c�
 | `REGISTER`        | Công khai                   | `RegisterRequest`                | `UserDto`                        | Trùng username → `CONFLICT`                                                                                                                                                                                                                          |
 | `LOGIN`           | Công khai                   | `LoginRequest`                   | `LoginResponse`                  | Sai tài khoản/mật khẩu → `UNAUTHENTICATED`                                                                                                                                                                                                           |
 | `LOGOUT`          | Đăng nhập                   | –                                | –                                | Hủy token, hủy mọi subscription của kết nối                                                                                                                                                                                                          |
+| `SWITCH_ROLE`     | Đăng nhập                   | `SwitchRoleRequest`              | `UserDto`                        | Chuyển chế độ mua (`BIDDER`) / bán (`SELLER`), token giữ nguyên. Auto-bid đã bật vẫn chạy. Admin → `FORBIDDEN`; role khác → `VALIDATION`                                                                                                                                       |
 | `PING`            | Công khai                   | –                                | `PongResponse`                   | Giữ kết nối; có giờ server                                                                                                                                                                                                                           |
 | `LIST_AUCTIONS`   | Đăng nhập                   | `ListAuctionsRequest` (tùy chọn) | `AuctionListResponse`            | Lọc theo `status`, `mine`                                                                                                                                                                                                                            |
 | `GET_AUCTION`     | Đăng nhập                   | `AuctionIdRequest`               | `AuctionDto`                     |                                                                                                                                                                                                                                                      |
@@ -78,8 +82,15 @@ nhận được Response `BAD_REQUEST` đúng `requestId` của mình. Nếu c�
 | `CANCEL_AUCTION`  | SELLER sở hữu hoặc ADMIN    | `AuctionIdRequest`               | `AuctionDto`                     | Phiên PAID/CANCELED → `INVALID_STATE`. SELLER chỉ hủy được khi chưa có bid (có bid → `INVALID_STATE`); ADMIN hủy được cả phiên đã có bid                                                                                                             |
 | `PAY_AUCTION`     | Người thắng cuộc hoặc ADMIN | `AuctionIdRequest`               | `AuctionDto` (`PAID`)            | Chỉ khi `FINISHED` và có người thắng                                                                                                                                                                                                                 |
 | `LIST_USERS`      | ADMIN                       | –                                | `UserListResponse`               |                                                                                                                                                                                                                                                      |
+| `BLOCK_USER`      | ADMIN                       | `UserIdRequest`                  | –                                | Khóa tài khoản: token đang dùng bị hủy ở request kế tiếp, đăng nhập lại → `FORBIDDEN`. Tự khóa chính mình → `VALIDATION`                                                                                                                             |
+| `UNBLOCK_USER`    | ADMIN                       | `UserIdRequest`                  | –                                | Mở khóa tài khoản                                                                                                                                                                                                                                    |
 
 Payload là object JSON; lệnh không có payload thì bỏ trường `payload` hoặc để `null`.
+
+`AuctionDto.sellerName`, `AuctionDto.leaderName`, `BidDto.bidderName` và
+`AuctionFinishedPayload.winnerName` là tên đăng nhập, **chỉ để hiển thị**; so sánh danh tính luôn dùng id.
+`UserDto.blocked` chỉ có ý nghĩa trong kết quả `LIST_USERS`. Tiền có tối đa 2 chữ số thập phân và 17 chữ số
+phần nguyên, sai → `VALIDATION`.
 
 ## 5. Event server đẩy
 
@@ -139,8 +150,8 @@ Quy tắc phía client:
 Đồng hồ đếm ngược: client gửi `PING`, tính độ lệch `offset = serverTime - giờ máy` rồi hiển thị
 `endTime - (giờ máy + offset)`. Server vẫn là bên duy nhất quyết định phiên đóng.
 
-Mất kết nối: client tự kết nối lại, `LOGIN` lại (token cũ vẫn dùng được nếu server chưa khởi động lại),
-rồi làm lại 3 bước trên cho phiên đang xem. Subscription không được lưu qua kết nối.
+Mất kết nối: client tự kết nối lại (sau 1, 2, 3... rồi mỗi 5 giây). Token cũ còn hiệu lực thì làm lại 3
+bước trên cho phiên đang xem; server đã khởi động lại (`UNAUTHENTICATED`) thì về màn đăng nhập. Subscription không được lưu qua kết nối.
 
 ## 8. Thuộc tính `attributes` của Item
 
@@ -163,8 +174,8 @@ Thiếu khóa hoặc sai kiểu → `VALIDATION` (do `ItemFactory`).
 Đặt giá thành công, rồi mọi client đang subscribe nhận event:
 ```json
 → {"requestId":"2","type":"PLACE_BID","token":"7f3c...","payload":{"auctionId":"a1","amount":"150.00"}}
-← {"requestId":"2","success":true,"payload":{"id":"b9","auctionId":"a1","bidderId":"u1","amount":"150.00","placedAt":"2026-01-01T19:59:50Z"}}
-← {"eventType":"BID_PLACED","payload":{"auctionId":"a1","bid":{"id":"b9","auctionId":"a1","bidderId":"u1","amount":"150.00","placedAt":"2026-01-01T19:59:50Z"},"currentPrice":"150.00","leaderId":"u1","endTime":"2026-01-01T20:01:00Z","occurredAt":"2026-01-01T19:59:50Z"}}
+← {"requestId":"2","success":true,"payload":{"id":"b9","auctionId":"a1","bidderId":"u1","amount":"150.00","placedAt":"2026-01-01T19:59:50Z","bidderName":"lan"}}
+← {"eventType":"BID_PLACED","payload":{"auctionId":"a1","bid":{"id":"b9","auctionId":"a1","bidderId":"u1","amount":"150.00","placedAt":"2026-01-01T19:59:50Z","bidderName":"lan"},"currentPrice":"150.00","leaderId":"u1","endTime":"2026-01-01T20:01:00Z","occurredAt":"2026-01-01T19:59:50Z"}}
 ← {"eventType":"AUCTION_EXTENDED","payload":{"auctionId":"a1","previousEndTime":"2026-01-01T20:00:00Z","newEndTime":"2026-01-01T20:01:00Z","occurredAt":"2026-01-01T19:59:50Z"}}
 ```
 

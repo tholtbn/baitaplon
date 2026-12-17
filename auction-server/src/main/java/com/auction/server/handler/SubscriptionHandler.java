@@ -1,60 +1,56 @@
 package com.auction.server.handler;
 
+import com.auction.application.service.AuctionService;
+import com.auction.application.service.AuthService;
+import com.auction.contract.protocol.MessageType;
+import com.auction.contract.protocol.Request;
+import com.auction.contract.request.SubscribeRequest;
+import com.auction.server.dispatch.CommandDispatcher;
 import com.auction.server.network.ClientSession;
 import com.auction.server.network.SessionRegistry;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 
-import java.util.Objects;
+/**
+ * SUBSCRIBE / UNSUBSCRIBE: đăng ký nhận event realtime của một phiên. Đăng ký xong mới trả ảnh
+ * chụp phiên, nên client không lỡ bid nào xảy ra giữa hai bước (docs/protocol.md mục 7).
+ */
+public class SubscriptionHandler extends HandlerSupport {
 
-public class SubscriptionHandler {
-    private final SessionRegistry sessionRegistry;
+    private final AuctionService auctionService;
+    private final AuctionViews views;
+    private final SessionRegistry registry;
 
-    public SubscriptionHandler(SessionRegistry sessionRegistry) {
-        this.sessionRegistry = Objects.requireNonNull(sessionRegistry, "sessionRegistry must not be null");
+    public SubscriptionHandler(
+        AuthService authService,
+        AuctionService auctionService,
+        AuctionViews views,
+        SessionRegistry registry
+    ) {
+        super(authService);
+        this.auctionService = auctionService;
+        this.views = views;
+        this.registry = registry;
     }
 
-    public JsonObject handleSubscribe(JsonObject req, ClientSession session) {
-        ClientSession validSession = requireSession(session);
-        String auctionId = extractAuctionId(req);
-        sessionRegistry.subscribe(auctionId, validSession);
-
-        JsonObject data = new JsonObject();
-        data.addProperty("auctionId", auctionId);
-        data.addProperty("subscribed", true);
-        return data;
+    public void registerTo(CommandDispatcher dispatcher) {
+        dispatcher.register(MessageType.SUBSCRIBE, this::subscribe);
+        dispatcher.register(MessageType.UNSUBSCRIBE, this::unsubscribe);
     }
 
-    public JsonObject handleUnsubscribe(JsonObject req, ClientSession session) {
-        ClientSession validSession = requireSession(session);
-        String auctionId = extractAuctionId(req);
-        sessionRegistry.unsubscribe(auctionId, validSession);
-
-        JsonObject data = new JsonObject();
-        data.addProperty("auctionId", auctionId);
-        data.addProperty("subscribed", false);
-        return data;
+    Object subscribe(Request request, ClientSession session) {
+        currentUser(request, session);
+        String auctionId = auctionId(request);
+        auctionService.getAuction(auctionId); // NOT_FOUND nếu phiên không tồn tại
+        registry.subscribe(auctionId, session);
+        return views.toDto(auctionService.getAuction(auctionId));
     }
 
-    private ClientSession requireSession(ClientSession session) {
-        if (session == null) {
-            throw new IllegalArgumentException("Session is required");
-        }
-        return session;
+    Object unsubscribe(Request request, ClientSession session) {
+        currentUser(request, session);
+        registry.unsubscribe(auctionId(request), session);
+        return null;
     }
 
-    private String extractAuctionId(JsonObject req) {
-        if (req == null || !req.has("auctionId")) {
-            throw new IllegalArgumentException("auctionId is required");
-        }
-        JsonElement el = req.get("auctionId");
-        if (el == null || el.isJsonNull() || !el.isJsonPrimitive()) {
-            throw new IllegalArgumentException("auctionId must be a string");
-        }
-        String auctionId = el.getAsString().trim();
-        if (auctionId.isEmpty()) {
-            throw new IllegalArgumentException("auctionId must not be blank");
-        }
-        return auctionId;
+    private static String auctionId(Request request) {
+        return required(request, payload(request, SubscribeRequest.class).auctionId(), "auctionId");
     }
 }

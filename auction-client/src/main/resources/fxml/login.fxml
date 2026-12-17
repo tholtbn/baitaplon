@@ -4,7 +4,7 @@
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.VBox?>
 
-<VBox alignment="CENTER" spacing="12" prefWidth="480" prefHeight="360"
+<VBox alignment="CENTER" spacing="12" prefWidth="480" prefHeight="420"
       xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
       fx:controller="com.auction.client.controller.LoginController">
     <padding>
@@ -12,9 +12,11 @@
     </padding>
 
     <Label text="ONLINE AUCTION" styleClass="title"/>
-    <TextField fx:id="txtUsername" promptText="Tên đăng nhập" maxWidth="280"/>
-    <PasswordField fx:id="txtPassword" promptText="Mật khẩu" maxWidth="280"/>
-    <Button text="Đăng nhập" onAction="#handleLogin" maxWidth="280" styleClass="primary-btn"/>
+    <TextField fx:id="txtUsername" promptText="Tên đăng nhập" maxWidth="340"/>
+    <PasswordField fx:id="txtPassword" promptText="Mật khẩu (gõ không dấu)" maxWidth="340" onAction="#handleLogin"/>
+    <Label fx:id="lblKeyboardHint" wrapText="true" maxWidth="380" style="-fx-text-fill: #b45309;"/>
+    <Button text="Đăng nhập" onAction="#handleLogin" maxWidth="340" styleClass="primary-btn"/>
     <Hyperlink text="Chưa có tài khoản? Đăng ký ngay" onAction="#handleGoToRegister"/>
-    <Label fx:id="lblError" styleClass="error-label" wrapText="true"/>
+    <Label fx:id="lblError" styleClass="error-label" wrapText="true" maxWidth="380"/>
+    <Label text="Tài khoản quản trị để thử: admin / admin123" style="-fx-text-fill: #475569; -fx-font-size: 13px;"/>
 </VBox>

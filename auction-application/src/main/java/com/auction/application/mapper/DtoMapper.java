@@ -17,6 +17,7 @@ import com.auction.domain.model.user.User;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 
 public final class DtoMapper {
 
@@ -52,42 +53,53 @@ public final class DtoMapper {
         );
     }
 
-    public static BidDto toBidDto(BidTransaction bid) {
+    /** @param nameOf đổi id người dùng thành tên đăng nhập để hiển thị (nhận null, trả null) */
+    public static BidDto toBidDto(BidTransaction bid, UnaryOperator<String> nameOf) {
         return new BidDto(
                 bid.getId(),
                 bid.getAuctionId(),
                 bid.getBidderId(),
                 bid.getAmount(),
-                bid.getPlacedAt()
+                bid.getPlacedAt(),
+                nameOf.apply(bid.getBidderId())
         );
     }
 
-    public static AuctionDto toAuctionDto(Auction auction, Item item) {
+    /** @param nameOf đổi id người dùng thành tên đăng nhập để hiển thị (nhận null, trả null) */
+    public static AuctionDto toAuctionDto(Auction auction, Item item, UnaryOperator<String> nameOf) {
+        String leaderId = auction.getLeaderId().orElse(null);
         return new AuctionDto(
                 auction.getId(),
                 toItemDto(item),
                 auction.getSellerId(),
                 AuctionStatus.valueOf(auction.getStatus().name()),
                 auction.getCurrentPrice(),
-                auction.getLeaderId().orElse(null),
+                leaderId,
                 auction.getStartTime(),
                 auction.getEndTime(),
-                auction.getBids().size()
+                auction.getBids().size(),
+                nameOf.apply(auction.getSellerId()),
+                nameOf.apply(leaderId)
         );
     }
 
     public static UserDto toUserDto(User user) {
+        return toUserDto(user, false);
+    }
+
+    public static UserDto toUserDto(User user, boolean blocked) {
         return new UserDto(
                 user.getId(),
                 user.getUsername(),
                 user.getEmail(),
-                Role.valueOf(user.getRole().name())
+                Role.valueOf(user.getRole().name()),
+                blocked
         );
     }
 
-    public static List<BidDto> toBidDtos(List<BidTransaction> bids) {
+    public static List<BidDto> toBidDtos(List<BidTransaction> bids, UnaryOperator<String> nameOf) {
         return bids.stream()
-                .map(DtoMapper::toBidDto)
+                .map(bid -> toBidDto(bid, nameOf))
                 .toList();
     }
 }

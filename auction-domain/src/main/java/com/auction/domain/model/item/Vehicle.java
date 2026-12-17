@@ -21,8 +21,8 @@ public class Vehicle extends Item {
             String model,
             int manufactureYear) {
         super(id, sellerId, name, description, startingPrice);
-        this.make = Guard.requireNotBlank(make, "make");
-        this.model = Guard.requireNotBlank(model, "model");
+        this.make = requireDetail(make, "make");
+        this.model = requireDetail(model, "model");
         this.manufactureYear = Guard.requireAtLeast(manufactureYear, 1, "manufactureYear");
     }
 

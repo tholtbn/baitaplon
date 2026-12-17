@@ -1,28 +1,32 @@
 package com.auction.client.controller;
 
 import com.auction.client.model.SessionContext;
+import com.auction.client.network.ConnectionListener;
 import com.auction.client.service.AdminApi;
 import com.auction.client.service.AuctionApi;
 import com.auction.client.util.ErrorMessages;
 import com.auction.client.util.Formats;
 import com.auction.client.util.FxThread;
+import com.auction.client.view.AppStyle;
 import com.auction.contract.dto.AuctionDto;
 import com.auction.contract.dto.UserDto;
 import com.auction.contract.vocab.AuctionStatus;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 
-public class AdminController {
+public class AdminController implements ConnectionListener {
 
     @FXML private Label lblUserInfo;
 
@@ -33,6 +37,10 @@ public class AdminController {
     @FXML private TableColumn<UserDto, String> colUsername;
     @FXML private TableColumn<UserDto, String> colEmail;
     @FXML private TableColumn<UserDto, String> colRole;
+    @FXML private TableColumn<UserDto, String> colUserStatus;
+    @FXML private Button btnBlockUser;
+    @FXML private Button btnUnblockUser;
+    @FXML private Label lblUserStatus;
 
     // Tab 2: Giám sát phiên đấu giá
     @FXML private ComboBox<String> cbStatusFilter;
@@ -65,11 +73,16 @@ public class AdminController {
         colUsername.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().username()));
         colEmail.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().email()));
         colRole.setCellValueFactory(c -> new SimpleStringProperty(String.valueOf(c.getValue().role())));
+        colUserStatus.setCellValueFactory(c ->
+                new SimpleStringProperty(c.getValue().blocked() ? "Đã khóa" : "Hoạt động"));
         tblUsers.setItems(users);
+        tblUsers.getSelectionModel().selectedItemProperty()
+                .addListener((obs, oldUser, newUser) -> updateBlockButtons(newUser));
+        updateBlockButtons(null);
 
         // Bộ lọc trạng thái phiên
         cbStatusFilter.setItems(FXCollections.observableArrayList(
-                "TẤT CẢ", "SCHEDULED", "RUNNING", "FINISHED", "CANCELED"
+                "TẤT CẢ", "OPEN", "RUNNING", "FINISHED", "PAID", "CANCELED"
         ));
         cbStatusFilter.getSelectionModel().selectFirst();
         cbStatusFilter.valueProperty().addListener((obs, oldVal, newVal) -> loadAuctionsByFilter());
@@ -77,7 +90,7 @@ public class AdminController {
         // Bảng phiên đấu giá
         colAucId.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().id()));
         colAucItem.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().item().name()));
-        colAucSeller.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().sellerId()));
+        colAucSeller.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().sellerName()));
         colAucStatus.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().status().name()));
         colAucPrice.setCellValueFactory(c -> new SimpleStringProperty(Formats.money(c.getValue().currentPrice())));
         colAucEnd.setCellValueFactory(c -> new SimpleStringProperty(Formats.dateTime(c.getValue().endTime())));
@@ -105,6 +118,48 @@ public class AdminController {
                 });
 
         loadAuctionsByFilter();
+    }
+
+    /** Chỉ bật nút dùng được với người đang chọn; Admin không tự khóa mình. */
+    private void updateBlockButtons(UserDto selected) {
+        UserDto me = SessionContext.currentUser();
+        boolean isSelf = selected != null && me != null && me.id().equals(selected.id());
+        btnBlockUser.setDisable(selected == null || selected.blocked() || isSelf);
+        btnUnblockUser.setDisable(selected == null || !selected.blocked());
+    }
+
+    @FXML
+    private void handleBlockUser() {
+        UserDto selected = tblUsers.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            return;
+        }
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                "Khóa tài khoản \"" + selected.username() + "\"? Người này sẽ không thao tác và không "
+                        + "đăng nhập được cho đến khi mở khóa.",
+                ButtonType.YES, ButtonType.NO);
+        confirm.setHeaderText(null);
+        if (AppStyle.apply(confirm).showAndWait().orElse(ButtonType.NO) == ButtonType.YES) {
+            showResult(adminApi.blockUser(selected.id()), "Đã khóa tài khoản " + selected.username());
+        }
+    }
+
+    @FXML
+    private void handleUnblockUser() {
+        UserDto selected = tblUsers.getSelectionModel().getSelectedItem();
+        if (selected != null) {
+            showResult(adminApi.unblockUser(selected.id()), "Đã mở khóa tài khoản " + selected.username());
+        }
+    }
+
+    private void showResult(CompletableFuture<Void> call, String successMessage) {
+        call.thenAccept(ok -> FxThread.run(() -> {
+            lblUserStatus.setText(successMessage);
+            handleRefresh();
+        })).exceptionally(ex -> {
+            ErrorMessages.showAlert("Không cập nhật được tài khoản", ex);
+            return null;
+        });
     }
 
     private void loadAuctionsByFilter() {
@@ -144,7 +199,7 @@ public class AdminController {
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
                 "Bạn chắc chắn muốn hủy khẩn cấp phiên #" + selected.id() + "?",
                 ButtonType.YES, ButtonType.NO);
-        confirm.showAndWait().ifPresent(btn -> {
+        AppStyle.apply(confirm).showAndWait().ifPresent(btn -> {
             if (btn == ButtonType.YES) {
                 auctionApi.cancelAuction(selected.id())
                         .thenAccept(canceled -> FxThread.run(() -> {
@@ -164,5 +219,15 @@ public class AdminController {
         if (onBackCallback != null) {
             onBackCallback.run();
         }
+    }
+
+    @Override
+    public void onDisconnected(String reason) {
+        // SceneNavigator đã hiện thanh báo mất kết nối, màn hình này không cần làm gì thêm.
+    }
+
+    @Override
+    public void onReconnected() {
+        handleRefresh();
     }
 }
