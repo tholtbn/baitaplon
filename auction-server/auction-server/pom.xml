@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.auction</groupId>
+        <artifactId>auction-system</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>auction-server</artifactId>
+    <name>Auction Server</name>
+
+    <dependencies>
+        <!-- Nghiệp vụ (service, port) và giao thức (Request/Response/MessageCodec) -->
+        <dependency>
+            <groupId>com.auction</groupId>
+            <artifactId>auction-application</artifactId>
+        </dependency>
+        <!-- Cài đặt port: JDBC/H2, BCrypt, token. Chỉ server được truy cập database. -->
+        <dependency>
+            <groupId>com.auction</groupId>
+            <artifactId>auction-infrastructure</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>ch.qos.logback</groupId>
+            <artifactId>logback-classic</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- Chạy server: mvn -pl auction-server -am install -DskipTests
+                             mvn -pl auction-server exec:java -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.5.0</version>
+                <configuration>
+                    <mainClass>com.auction.server.ServerMain</mainClass>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>
